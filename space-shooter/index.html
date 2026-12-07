@@ -102,6 +102,86 @@
     }
     .overlay .btn:hover { transform: scale(1.05); }
     .instructions { color: #7f96bb; font-size: 14px; line-height: 1.7; }
+    .shop-btn {
+      background: linear-gradient(180deg, #6a4a1a, #3a2a0a);
+      color: #ffd34d;
+      border: 1px solid #ffd34d;
+      padding: 4px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      text-shadow: 0 0 6px #ffd34d;
+      transition: transform 0.15s;
+    }
+    .shop-btn:hover { transform: scale(1.06); }
+    .shop-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(3,5,12,0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+    .shop-modal.hidden { display: none; }
+    .shop-box {
+      background: linear-gradient(180deg, #101730, #080d1c);
+      border: 2px solid #2c3a5e;
+      border-radius: 14px;
+      padding: 28px 32px;
+      width: 480px;
+      max-width: 92vw;
+      text-align: center;
+      box-shadow: 0 0 40px rgba(74,163,255,0.3);
+    }
+    .shop-box h3 { color: #ffd34d; font-size: 26px; text-shadow: 0 0 14px #ffd34d; margin-bottom: 6px; }
+    .shop-box .shop-coins { color: #7fd0ff; margin-bottom: 18px; font-size: 16px; }
+    .shop-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid #2c3a5e;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+      text-align: right;
+    }
+    .shop-item .icon { font-size: 34px; }
+    .shop-item .info { flex: 1; }
+    .shop-item .name { color: #fff; font-size: 17px; font-weight: bold; }
+    .shop-item .desc { color: #9fb8dd; font-size: 13px; margin-top: 3px; }
+    .shop-item .cost { color: #ffd34d; font-size: 14px; margin-top: 3px; }
+    .shop-item button {
+      background: linear-gradient(180deg, #2f7bff, #1a4fb8);
+      color: #fff;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .shop-item button:disabled {
+      background: #1c2440;
+      color: #7f96bb;
+      cursor: default;
+      border: 1px solid #2c3a5e;
+    }
+    .shop-close {
+      background: #1c2440;
+      color: #e8f0ff;
+      border: 1px solid #2c3a5e;
+      padding: 8px 26px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-family: inherit;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    .shop-close:hover { background: #28345c; }
+    .purchased-badge { color: #25ff9a; font-weight: bold; }
     @media (max-width: 640px) {
       .hud { font-size: 13px; flex-wrap: wrap; }
       .overlay h2 { font-size: 30px; }
@@ -113,7 +193,9 @@
   <div class="hud">
     <span class="stat">ניקוד: <b id="score">0</b></span>
     <span class="stat">שיא: <b id="highScore">0</b></span>
+    <span class="stat">מטבעות: <b id="coins" style="color:#ffd34d;">0</b> 🪙</span>
     <span class="stat" id="powerupStat" style="color:#ffd34d; display:none;"></span>
+    <button class="shop-btn" id="shopBtn" title="חנות">חנות 🛒</button>
     <div class="hp-wrap">
       <span>חיים:</span>
       <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
@@ -137,6 +219,31 @@
       <button class="btn" id="restartBtn">שחק שוב</button>
     </div>
   </div>
+  <div class="shop-modal hidden" id="shopModal">
+    <div class="shop-box">
+      <h3>🛒 חנות החלל</h3>
+      <div class="shop-coins">המטבעות שלך: <b id="shopCoins">0</b> 🪙</div>
+      <div class="shop-item" id="itemDouble">
+        <span class="icon">🔫</span>
+        <div class="info">
+          <div class="name">ירייה כפולה</div>
+          <div class="desc">שדרוג קבוע: שתי לייזרים מקבילים בכל ירייה</div>
+          <div class="cost">עלות: 500 🪙</div>
+        </div>
+        <button id="buyDouble">קנה</button>
+      </div>
+      <div class="shop-item" id="itemShip">
+        <span class="icon">🚀</span>
+        <div class="info">
+          <div class="name">חללית משודרגת</div>
+          <div class="desc">שדרוג קבוע: מהירות תנועה +50% ומטוס קרב ניאון חדש</div>
+          <div class="cost">עלות: 1000 🪙</div>
+        </div>
+        <button id="buyShip">קנה</button>
+      </div>
+      <button class="shop-close" id="shopClose">סגור והמשך משחק</button>
+    </div>
+  </div>
 
   <script>
   (() => {
@@ -154,6 +261,11 @@
     const gameOverOverlay = document.getElementById('gameOverOverlay');
     const finalScoreEl = document.getElementById('finalScore');
     const newRecordEl = document.getElementById('newRecord');
+    const coinsEl = document.getElementById('coins');
+    const shopCoinsEl = document.getElementById('shopCoins');
+    const shopModal = document.getElementById('shopModal');
+    const buyDoubleBtn = document.getElementById('buyDouble');
+    const buyShipBtn = document.getElementById('buyShip');
 
     // ---------- Audio (Web Audio API, no external files) ----------
     let audioCtx = null;
@@ -206,6 +318,66 @@
     let score = 0;
     let highScore = parseInt(localStorage.getItem('spaceHighScore') || '0', 10);
     highScoreEl.textContent = highScore;
+
+    // ---------- Coins & upgrades (persistent) ----------
+    let coins = parseInt(localStorage.getItem('spaceCoins') || '0', 10);
+    let hasDoubleShot = localStorage.getItem('spaceUpgDouble') === '1';
+    let hasUpgradedShip = localStorage.getItem('spaceUpgShip') === '1';
+    coinsEl.textContent = coins;
+
+    function addCoins(n) {
+      coins += n;
+      localStorage.setItem('spaceCoins', String(coins));
+      coinsEl.textContent = coins;
+    }
+
+    function updateShopUI() {
+      shopCoinsEl.textContent = coins;
+      if (hasDoubleShot) {
+        buyDoubleBtn.disabled = true;
+        buyDoubleBtn.textContent = 'נרכש ✓';
+        buyDoubleBtn.parentElement.querySelector('.cost').innerHTML = '<span class="purchased-badge">נרכש ✓</span>';
+      }
+      if (hasUpgradedShip) {
+        buyShipBtn.disabled = true;
+        buyShipBtn.textContent = 'נרכש ✓';
+        buyShipBtn.parentElement.querySelector('.cost').innerHTML = '<span class="purchased-badge">נרכש ✓</span>';
+      }
+    }
+    updateShopUI();
+
+    function buy(upgrade) {
+      let ok = false;
+      if (upgrade === 'double' && !hasDoubleShot) {
+        if (coins >= 500) { addCoins(-500); hasDoubleShot = true; localStorage.setItem('spaceUpgDouble', '1'); ok = true; }
+      } else if (upgrade === 'ship' && !hasUpgradedShip) {
+        if (coins >= 1000) { addCoins(-1000); hasUpgradedShip = true; localStorage.setItem('spaceUpgShip', '1'); player.speed = 9; ok = true; }
+      }
+      if (ok) sfx('powerup');
+      else {
+        sfx('hit');
+        shopCoinsEl.style.color = '#ff5a5a';
+        shopCoinsEl.textContent = 'אין מספיק מטבעות!';
+        setTimeout(() => { shopCoinsEl.style.color = ''; updateShopUI(); }, 1200);
+      }
+      updateShopUI();
+    }
+    buyDoubleBtn.addEventListener('click', () => buy('double'));
+    buyShipBtn.addEventListener('click', () => buy('ship'));
+
+    let stateBeforeShop = null;
+    function openShop() {
+      if (state === 'playing') { stateBeforeShop = 'playing'; state = 'paused'; }
+      else stateBeforeShop = null;
+      updateShopUI();
+      shopModal.classList.remove('hidden');
+    }
+    function closeShop() {
+      shopModal.classList.add('hidden');
+      if (stateBeforeShop === 'playing') { state = 'playing'; stateBeforeShop = null; }
+    }
+    document.getElementById('shopBtn').addEventListener('click', openShop);
+    document.getElementById('shopClose').addEventListener('click', closeShop);
 
     const keys = {};
     window.addEventListener('keydown', e => {
@@ -275,6 +447,9 @@
         bullets.push({ x: bx, y: by, vx: 0, vy: -10 });
         bullets.push({ x: bx - 10, y: by + 6, vx: -2.5, vy: -9.5 });
         bullets.push({ x: bx + 10, y: by + 6, vx: 2.5, vy: -9.5 });
+      } else if (hasDoubleShot) {
+        bullets.push({ x: bx - 7, y: by, vx: 0, vy: -10 });
+        bullets.push({ x: bx + 7, y: by, vx: 0, vy: -10 });
       } else {
         bullets.push({ x: bx, y: by, vx: 0, vy: -10 });
       }
@@ -322,6 +497,7 @@
     function reset() {
       score = 0; scoreEl.textContent = '0';
       player.x = W / 2; player.hp = 100; player.invuln = 0;
+      player.speed = hasUpgradedShip ? 9 : 6; // upgraded ship: +50% speed
       bullets = []; enemyBullets = []; asteroids = []; ufos = []; powerups = []; particles = [];
       shootCd = 0; asteroidTimer = 0; ufoTimer = 200; powerupTimer = 400;
       tripleShotTime = 0;
@@ -437,6 +613,7 @@
           spawnParticles(a.x, a.y, '#ffd34d', 8);
           sfx('explosion');
           addScore(10);
+          addCoins(10);
           asteroids.splice(i, 1);
           continue;
         }
@@ -472,6 +649,7 @@
           spawnParticles(u.x, u.y, '#ff5ad4', 12);
           sfx('explosion');
           addScore(25);
+          addCoins(25);
           ufos.splice(i, 1);
           continue;
         }
@@ -525,6 +703,7 @@
     }
 
     function drawPlayer() {
+      if (hasUpgradedShip) { drawUpgradedShip(); return; }
       if (state !== 'playing') return;
       if (player.invuln > 0 && Math.floor(player.invuln / 6) % 2 === 0) return; // blink
       ctx.save();
@@ -563,6 +742,70 @@
       ctx.moveTo(-14, 8); ctx.lineTo(-24, 22); ctx.lineTo(-10, 14); ctx.closePath();
       ctx.moveTo(14, 8); ctx.lineTo(24, 22); ctx.lineTo(10, 14); ctx.closePath();
       ctx.fillStyle = '#ff5a5a'; ctx.fill();
+      ctx.restore();
+    }
+
+    function drawUpgradedShip() {
+      if (state !== 'playing') return;
+      if (player.invuln > 0 && Math.floor(player.invuln / 6) % 2 === 0) return; // blink
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      // thruster glow (twin engines, cyan)
+      const glow = 0.5 + 0.5 * Math.sin(lastTime / 50);
+      for (const ex of [-8, 8]) {
+        const grad = ctx.createRadialGradient(ex, 24, 1, ex, 24, 18);
+        grad.addColorStop(0, `rgba(80,220,255,${0.85 * glow})`);
+        grad.addColorStop(1, 'rgba(0,120,255,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(ex, 24, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(ex, 16 + 8 * glow); ctx.lineTo(ex - 3, 26); ctx.lineTo(ex + 3, 26); ctx.closePath();
+        ctx.fillStyle = `rgba(140,240,255,${0.6 + 0.4 * glow})`; ctx.fill();
+      }
+      // sleek arrowhead fuselage
+      ctx.beginPath();
+      ctx.moveTo(0, -30);
+      ctx.lineTo(5, -10);
+      ctx.lineTo(10, 14);
+      ctx.lineTo(4, 18);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-4, 18);
+      ctx.lineTo(-10, 14);
+      ctx.lineTo(-5, -10);
+      ctx.closePath();
+      const hull = ctx.createLinearGradient(0, -30, 0, 18);
+      hull.addColorStop(0, '#e0fff6');
+      hull.addColorStop(0.5, '#19d3a0');
+      hull.addColorStop(1, '#0a5f7a');
+      ctx.fillStyle = hull; ctx.fill();
+      ctx.shadowColor = '#25ffc4'; ctx.shadowBlur = 14;
+      ctx.strokeStyle = '#25ffc4'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.shadowBlur = 0;
+      // multi-wing: swept upper wings
+      ctx.beginPath();
+      ctx.moveTo(-4, -8); ctx.lineTo(-30, -2); ctx.lineTo(-22, 12); ctx.lineTo(-6, 8); ctx.closePath();
+      ctx.moveTo(4, -8); ctx.lineTo(30, -2); ctx.lineTo(22, 12); ctx.lineTo(6, 8); ctx.closePath();
+      const wing = ctx.createLinearGradient(-30, 0, 30, 0);
+      wing.addColorStop(0, '#ff2fa0');
+      wing.addColorStop(0.5, '#7a1aff');
+      wing.addColorStop(1, '#ff2fa0');
+      ctx.fillStyle = wing; ctx.fill();
+      ctx.shadowColor = '#ff2fa0'; ctx.shadowBlur = 10;
+      ctx.strokeStyle = '#ff7de4'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.shadowBlur = 0;
+      // small lower stabilizers
+      ctx.beginPath();
+      ctx.moveTo(-6, 12); ctx.lineTo(-16, 24); ctx.lineTo(-6, 18); ctx.closePath();
+      ctx.moveTo(6, 12); ctx.lineTo(16, 24); ctx.lineTo(6, 18); ctx.closePath();
+      ctx.fillStyle = '#19d3a0'; ctx.fill();
+      // neon cockpit
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 3.5, 9, 0, 0, Math.PI * 2);
+      const ck = ctx.createLinearGradient(0, -21, 0, -3);
+      ck.addColorStop(0, '#ffffff');
+      ck.addColorStop(1, '#40d0ff');
+      ctx.fillStyle = ck; ctx.fill();
+      ctx.shadowColor = '#a0f0ff'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
       ctx.restore();
     }
 
