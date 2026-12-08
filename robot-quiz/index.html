@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>מרוץ הרובוטים 🤖</title>
+  <title>מרוץ הרובוטים 🤖 — זירת קרב</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -37,31 +37,13 @@
       max-width: 96vw;
       display: flex;
       align-items: center;
-      gap: 22px;
+      gap: 26px;
       margin-bottom: 10px;
       font-size: 17px;
       text-shadow: 0 0 8px #00e5ff;
     }
     .hud .stat b { color: #7ff3ff; }
     .hud .lives { color: #ff5a7a; letter-spacing: 3px; }
-    .question-banner {
-      width: 800px;
-      max-width: 96vw;
-      background: linear-gradient(180deg, rgba(0,30,60,0.85), rgba(0,10,30,0.85));
-      border: 1px solid #1e5a7a;
-      border-radius: 10px;
-      padding: 12px 18px;
-      margin-bottom: 10px;
-      font-size: 19px;
-      font-weight: bold;
-      text-align: center;
-      color: #bfefff;
-      text-shadow: 0 0 10px #00e5ff;
-      min-height: 52px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
     #gameWrap { position: relative; width: 800px; max-width: 96vw; }
     canvas {
       display: block;
@@ -107,7 +89,6 @@
     .instructions { color: #7f9fb8; font-size: 14px; line-height: 1.7; }
     @media (max-width: 640px) {
       .hud { font-size: 13px; flex-wrap: wrap; }
-      .question-banner { font-size: 15px; }
       .overlay h2 { font-size: 28px; }
     }
   </style>
@@ -116,24 +97,24 @@
   <a class="back-btn" href="../index.html">⬅ חזרה לתפריט הראשי</a>
   <div class="hud">
     <span class="stat">ניקוד: <b id="score">0</b></span>
-    <span class="stat">שאלה: <b id="qNum">1</b></span>
+    <span class="stat">גל: <b id="wave">1</b></span>
+    <span class="stat">רובוטים שהושמדו: <b id="kills">0</b></span>
     <span class="stat">חיים: <span class="lives" id="lives">❤❤❤</span></span>
   </div>
-  <div class="question-banner" id="questionBanner">לחץ "שחק" כדי להתחיל!</div>
   <div id="gameWrap">
     <canvas id="game" width="800" height="600"></canvas>
     <div class="overlay" id="startOverlay">
-      <h2>🤖 מרוץ הרובוטים 🤖</h2>
-      <p>ענה נכון על ידי ריצה אל כרית התשובה הנכונה!</p>
+      <h2>🤖 זירת הקרב של הרובוטים 🤖</h2>
+      <p>שרוד כמה שיותר — השמד גלים של רובוטים אויבים!</p>
       <div class="instructions">
-        חצים / WASD — תנועה &nbsp;•&nbsp; רווח / קליק — ירי לייזר פלזמה &nbsp;•&nbsp; היזהר מהרובוטים האדומים!
+        חצים / WASD — תנועה &nbsp;•&nbsp; רווח / קליק — ירי לייזר פלזמה
       </div>
       <button class="btn" id="startBtn">שחק עכשיו</button>
     </div>
     <div class="overlay hidden" id="gameOverOverlay">
       <h2>המשחק נגמר ⚡</h2>
       <p>הניקוד שלך: <b id="finalScore">0</b></p>
-      <p>ענית נכונה על <b id="correctCount">0</b> שאלות</p>
+      <p>השמדת <b id="killCount">0</b> רובוטים ב-<b id="waveCount">1</b> גלים</p>
       <button class="btn" id="restartBtn">שחק שוב</button>
     </div>
   </div>
@@ -146,13 +127,14 @@
     const W = canvas.width, H = canvas.height;
 
     const scoreEl = document.getElementById('score');
-    const qNumEl = document.getElementById('qNum');
+    const waveEl = document.getElementById('wave');
+    const killsEl = document.getElementById('kills');
     const livesEl = document.getElementById('lives');
-    const banner = document.getElementById('questionBanner');
     const startOverlay = document.getElementById('startOverlay');
     const gameOverOverlay = document.getElementById('gameOverOverlay');
     const finalScoreEl = document.getElementById('finalScore');
-    const correctCountEl = document.getElementById('correctCount');
+    const killCountEl = document.getElementById('killCount');
+    const waveCountEl = document.getElementById('waveCount');
 
     // ---------- Audio (Web Audio API) ----------
     let audioCtx = null;
@@ -214,45 +196,13 @@
       }
     }
 
-    // ---------- Question bank (20+ Hebrew questions) ----------
-    const QUESTIONS = [
-      { q: 'כמה זה 7 × 8?', a: ['56', '54', '48', '64'], c: 0 },
-      { q: 'מהי כוח המשיכה על כדור הארץ?', a: ['9.8 מטר לשנייה בריבוע', '3.7 מטר לשנייה בריבוע', '1.6 מטר לשנייה בריבוע', '0 מטר לשנייה בריבוע'], c: 0 },
-      { q: 'מהי החיה הגדולה בעולם?', a: ['לווייתן כחול', 'פיל אפריקני', 'כריש לבן', 'ג׳ירפה'], c: 0 },
-      { q: 'כמה צלעות יש למשולש?', a: ['3', '4', '5', '6'], c: 0 },
-      { q: 'איזה כוכב לכת נקרא "הכוכב האדום"?', a: ['מאדים', 'נוגה', 'צדק', 'כוכב חמה'], c: 0 },
-      { q: 'כמה זה 15% מתוך 200?', a: ['30', '20', '25', '35'], c: 0 },
-      { q: 'מהו היסוד הכימי שסימנו O?', a: ['חמצן', 'זהב', 'פחמן', 'ברזל'], c: 0 },
-      { q: 'באיזו יבשת נמצאת ישראל?', a: ['אסיה', 'אירופה', 'אפריקה', 'אמריקה'], c: 0 },
-      { q: 'כמה ימים יש בשנה מעוברת?', a: ['366', '365', '364', '367'], c: 0 },
-      { q: 'מהי מהירות האור בערך?', a: ['300,000 ק"מ בשנייה', '150,000 ק"מ בשנייה', '30,000 ק"מ בשנייה', '3,000 ק"מ בשנייה'], c: 0 },
-      { q: 'מי כתב את "הנסיך הקטן"?', a: ['אנטואן דה סנט-אכזופרי', 'חיים נחמן ביאליק', 'לאה גולדברג', 'א"ב יהושע'], c: 0 },
-      { q: 'כמה זה 9 בחזקת 2 (9²)?', a: ['81', '18', '72', '99'], c: 0 },
-      { q: 'איזה איבר בגוף מסנן את הדם?', a: ['הכליות', 'הלב', 'הכבד בלבד', 'הריאות'], c: 0 },
-      { q: 'מהי בירת צרפת?', a: ['פריז', 'ליון', 'מרסיי', 'ברלין'], c: 0 },
-      { q: 'כמה רבעים יש בשעה?', a: ['4', '2', '3', '6'], c: 0 },
-      { q: 'איזה בעל חיים הוא יונק?', a: ['דולפין', 'כריש', 'תנין', 'פרפר'], c: 0 },
-      { q: 'מהו המספר הראשוני הזוגי היחיד?', a: ['2', '1', '0', '4'], c: 0 },
-      { q: 'כמה עצמות יש בגוף אדם בוגר?', a: ['206', '180', '250', '300'], c: 0 },
-      { q: 'מהי המדינה הגדולה בעולם בשטחה?', a: ['רוסיה', 'סין', 'קנדה', 'ארצות הברית'], c: 0 },
-      { q: 'מהו 100 חלוקה ב-4?', a: ['25', '20', '40', '50'], c: 0 },
-      { q: 'איזה כוכב לכת הוא הגדול במערכת השמש?', a: ['צדק', 'שבתאי', 'כדור הארץ', 'אורנוס'], c: 0 },
-      { q: 'מהו הנוזל שמרכיב את רוב גוף האדם?', a: ['מים', 'דם', 'שומן', 'חלבון'], c: 0 },
-      { q: 'כמה מיתרים יש לגיטרה רגילה?', a: ['6', '4', '5', '7'], c: 0 },
-      { q: 'מהי התאריך של חג הפורים (על פי לוח העברי)?', a: ['י"ד באדר', 'ט"ו בשבט', 'ו כסלו', 'ה אייר'], c: 0 }
-    ];
-
     // ---------- State ----------
     let state = 'menu';
-    let score = 0, lives = 3, qIndex = 0, correctAnswers = 0;
-    let questionOrder = [];
-    let pads = [], enemies = [];
+    let score = 0, lives = 3, kills = 0, wave = 1, killsThisWave = 0;
+    let enemies = [], shots = [], particles = [];
+    let fireCd = 0, spawnTimer = 0, stepSfxCd = 0;
     let flashGreen = 0, flashRed = 0, shake = 0;
-    let lastTime = 0, stepSfxCd = 0;
-    let shots = [];            // plasma laser bolts
-    let fireCd = 0;
-    let pendingEnemies = [];   // respawn countdowns in seconds
-    let lastMouse = { x: W / 2, y: H / 2 - 200 };
+    let lastTime = 0;
 
     const player = {
       x: W / 2, y: H / 2 + 60, vx: 0, vy: 0, r: 18,
@@ -265,6 +215,44 @@
       keys[e.code] = true;
     });
     window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // ---------- Difficulty scaling ----------
+    function enemySpeed() {
+      return 0.11 + Math.min(score / 2000, 0.13);      // faster robots as score grows
+    }
+    function maxEnemies() {
+      return 3 + Math.min(Math.floor(score / 400), 9); // more robots over time
+    }
+    function spawnInterval() {
+      // seconds between spawns, shrinking with score (wave-based minimum)
+      return Math.max(0.55, 2.6 - score / 2500 - wave * 0.08);
+    }
+    const KILLS_PER_WAVE = 8;
+    function checkWave() {
+      if (killsThisWave >= KILLS_PER_WAVE) {
+        killsThisWave = 0;
+        wave++;
+        waveEl.textContent = wave;
+        flashGreen = 1;
+        sfx('correct');
+      }
+    }
+
+    // ---------- Enemies ----------
+    function spawnEnemy() {
+      const edge = Math.floor(Math.random() * 4);
+      let x, y;
+      if (edge === 0) { x = Math.random() * W; y = -30; }
+      else if (edge === 1) { x = W + 30; y = Math.random() * H; }
+      else if (edge === 2) { x = Math.random() * W; y = H + 30; }
+      else { x = -30; y = Math.random() * H; }
+      enemies.push({
+        x, y, vx: 0, vy: 0,
+        wander: Math.random() * Math.PI * 2,
+        wanderCd: 0,
+        r: 17
+      });
+    }
 
     // ---------- Shooting ----------
     function fire(aimX, aimY) {
@@ -287,76 +275,58 @@
       fireCd = 16;
     }
 
-    // ---------- Questions & pads ----------
-    function shuffle(arr) {
-      const a = arr.slice();
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
+    function loseLife() {
+      lives--;
+      livesEl.textContent = '❤'.repeat(Math.max(0, lives)) + '♡'.repeat(Math.max(0, 3 - lives));
+      if (lives <= 0) gameOver();
+    }
+
+    function spawnBurst(x, y, color, n) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1 + Math.random() * 4;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color, size: 2 + Math.random() * 3 });
       }
-      return a;
     }
 
-    function nextQuestion() {
-      if (questionOrder.length === 0) questionOrder = shuffle(QUESTIONS.map((_, i) => i));
-      qIndex = questionOrder.pop();
-      const q = QUESTIONS[qIndex];
-      banner.textContent = q.q;
-      qNumEl.textContent = correctAnswers + 1;
-      // build pads: correct answer + 2-3 wrong answers, shuffled
-      const wrong = shuffle(q.a.filter((_, i) => i !== q.c));
-      const count = 3 + (Math.random() < 0.45 ? 1 : 0); // 3-4 pads
-      const answers = shuffle([q.a[q.c], ...wrong.slice(0, count - 1)]);
-      const spots = pickPadSpots(answers.length);
-      pads = answers.map((text, i) => ({
-        x: spots[i].x, y: spots[i].y, r: 52,
-        text, correct: text === q.a[q.c],
-        t: Math.random() * 100, dead: false
-      }));
-    }
-
-    function pickPadSpots(n) {
-      // keep pads apart from each other and away from the center spawn
-      const spots = [];
-      let guard = 0;
-      while (spots.length < n && guard < 500) {
-        guard++;
-        const x = 90 + Math.random() * (W - 180);
-        const y = 150 + Math.random() * (H - 220);
-        let ok = Math.hypot(x - W / 2, y - (H / 2 + 60)) > 110;
-        for (const s of spots) {
-          if (Math.hypot(x - s.x, y - s.y) < 150) ok = false;
-        }
-        if (ok) spots.push({ x, y });
+    function updateParticles(step) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * step; p.y += p.vy * step;
+        p.life -= step / 40;
+        if (p.life <= 0) particles.splice(i, 1);
       }
-      if (spots.length < n) { // fallback grid
-        spots.length = 0;
-        for (let i = 0; i < n; i++) {
-          spots.push({ x: 130 + (i % 2) * (W - 260) + (Math.random() - 0.5) * 60, y: 190 + Math.floor(i / 2) * 160 + (Math.random() - 0.5) * 40 });
-        }
-      }
-      return spots;
     }
 
-    // ---------- Enemies ----------
-    function spawnEnemy() {
-      const edge = Math.floor(Math.random() * 4);
-      let x, y;
-      if (edge === 0) { x = Math.random() * W; y = -30; }
-      else if (edge === 1) { x = W + 30; y = Math.random() * H; }
-      else if (edge === 2) { x = Math.random() * W; y = H + 30; }
-      else { x = -30; y = Math.random() * H; }
-      enemies.push({
-        x, y, vx: 0, vy: 0,
-        wander: Math.random() * Math.PI * 2,
-        wanderCd: 0,
-        r: 17
-      });
+    function gameOver() {
+      state = 'over';
+      finalScoreEl.textContent = score;
+      killCountEl.textContent = kills;
+      waveCountEl.textContent = wave;
+      sfx('wrong');
+      setTimeout(() => gameOverOverlay.classList.remove('hidden'), 500);
     }
 
-    function enemySpeed() {
-      return 0.11 + Math.min(score / 1500, 0.10); // grows slightly with score
+    function startGame() {
+      score = 0; lives = 3; kills = 0; wave = 1; killsThisWave = 0;
+      scoreEl.textContent = '0';
+      waveEl.textContent = '1';
+      killsEl.textContent = '0';
+      livesEl.textContent = '❤❤❤';
+      enemies = []; particles = []; shots = [];
+      fireCd = 0; spawnTimer = 1;
+      player.x = W / 2; player.y = H / 2 + 60;
+      player.vx = 0; player.vy = 0; player.invuln = 0;
+      flashGreen = 0; flashRed = 0; shake = 0;
+      for (let i = 0; i < 3; i++) spawnEnemy();
+      state = 'playing';
+      startOverlay.classList.add('hidden');
+      gameOverOverlay.classList.add('hidden');
+      audio();
     }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', startGame);
 
     // ---------- Update ----------
     function update(dt) {
@@ -380,18 +350,26 @@
       player.x += player.vx * step;
       player.y += player.vy * step;
       player.x = Math.max(24, Math.min(W - 24, player.x));
-      player.y = Math.max(120, Math.min(H - 24, player.y));
+      player.y = Math.max(24, Math.min(H - 24, player.y));
 
       // movement hum
       const moving = ax !== 0 || ay !== 0;
       stepSfxCd -= step;
       if (moving && stepSfxCd <= 0) { sfx('step'); stepSfxCd = 14; }
 
+      // continuous enemy spawning (more & faster with score)
+      spawnTimer -= dt / 1000;
+      if (spawnTimer <= 0 && enemies.length < maxEnemies()) {
+        spawnEnemy();
+        spawnTimer = spawnInterval();
+      }
+      if (enemies.length < 1) spawnEnemy(); // never leave the arena empty
+
       // shooting (Spacebar; mouse fire handled by pointerdown)
       fireCd -= step;
       if (keys['Space'] && fireCd <= 0) fire();
 
-      // plasma bolts (do NOT touch answer pads)
+      // plasma bolts
       for (let i = shots.length - 1; i >= 0; i--) {
         const s = shots[i];
         s.x += s.vx * step;
@@ -403,7 +381,6 @@
           shots.splice(i, 1);
           continue;
         }
-        // hit an enemy robot?
         for (let j = enemies.length - 1; j >= 0; j--) {
           const e = enemies[j];
           if (Math.hypot(s.x - e.x, s.y - e.y) < e.r + 6) {
@@ -412,59 +389,26 @@
             spawnBurst(e.x, e.y, '#ffe14d', 14);
             spawnBurst(e.x, e.y, '#7ff3ff', 10);
             enemies.splice(j, 1);
-            pendingEnemies.push(3); // respawn after 3 seconds
-            score += 25;
+            kills++;
+            killsThisWave++;
+            killsEl.textContent = kills;
+            score += 50; // +50 per destroyed enemy
             scoreEl.textContent = score;
+            checkWave();
             sfx('zap');
             break;
           }
         }
       }
 
-      // enemy respawn countdowns
-      for (let i = pendingEnemies.length - 1; i >= 0; i--) {
-        pendingEnemies[i] -= dt / 1000;
-        if (pendingEnemies[i] <= 0) {
-          pendingEnemies.splice(i, 1);
-          spawnEnemy();
-        }
-      }
-
-      // pads
-      for (const p of pads) {
-        p.t += step;
-        if (p.dead) continue;
-        if (Math.hypot(player.x - p.x, player.y - p.y) < p.r + 8) {
-          if (p.correct) {
-            score += 100;
-            scoreEl.textContent = score;
-            correctAnswers++;
-            flashGreen = 1;
-            sfx('correct');
-            spawnBurst(p.x, p.y, '#4dffa0', 26);
-            setTimeout(() => { if (state === 'playing') nextQuestion(); }, 350);
-            for (const pd of pads) pd.dead = true; // stop further touching
-          } else {
-            p.dead = true;
-            flashRed = 1;
-            shake = 1;
-            sfx('wrong');
-            loseLife();
-            spawnBurst(p.x, p.y, '#ff4d6a', 18);
-          }
-        }
-      }
-
-      // enemies
-      const maxEnemies = 2 + Math.min(Math.floor(score / 300), 4);
-      if (enemies.length < maxEnemies && Math.random() < 0.01 * step) spawnEnemy();
+      // enemies: patrol & chase
       const esp = enemySpeed();
       for (const e of enemies) {
         const dx = player.x - e.x, dy = player.y - e.y;
         const dist = Math.hypot(dx, dy);
         e.wanderCd -= step;
         if (e.wanderCd <= 0) { e.wander = Math.random() * Math.PI * 2; e.wanderCd = 60 + Math.random() * 90; }
-        if (dist < 280 && player.invuln <= 0) {
+        if (dist < 300 && player.invuln <= 0) {
           // chase the player
           e.vx = e.vx * 0.95 + (dx / (dist || 1)) * esp * step;
           e.vy = e.vy * 0.95 + (dy / (dist || 1)) * esp * step;
@@ -474,15 +418,17 @@
           e.vy = e.vy * 0.98 + Math.sin(e.wander) * esp * 0.35 * step;
         }
         const ev = Math.hypot(e.vx, e.vy);
-        if (ev > 2.2) { e.vx = e.vx / ev * 2.2; e.vy = e.vy / ev * 2.2; }
+        const cap = 2.2 + Math.min(score / 3000, 1.2); // speed cap grows with score
+        if (ev > cap) { e.vx = e.vx / ev * cap; e.vy = e.vy / ev * cap; }
         e.x += e.vx * step;
         e.y += e.vy * step;
         e.x = Math.max(20, Math.min(W - 20, e.x));
-        e.y = Math.max(110, Math.min(H - 20, e.y));
+        e.y = Math.max(20, Math.min(H - 20, e.y));
         // collision with player
         if (player.invuln <= 0 && Math.hypot(player.x - e.x, player.y - e.y) < player.r + e.r) {
           sfx('hit');
           shake = 1;
+          flashRed = 1;
           spawnBurst(player.x, player.y, '#ff5a5a', 20);
           // reset player to safe center
           player.x = W / 2;
@@ -496,68 +442,15 @@
       updateParticles(step);
     }
 
-    function loseLife() {
-      lives--;
-      livesEl.textContent = '❤'.repeat(Math.max(0, lives)) + '♡'.repeat(Math.max(0, 3 - lives));
-      if (lives <= 0) gameOver();
-    }
-
-    function spawnBurst(x, y, color, n) {
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const sp = 1 + Math.random() * 4;
-        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color, size: 2 + Math.random() * 3 });
-      }
-    }
-
-    let particles = [];
-    function updateParticles(step) {
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.x += p.vx * step; p.y += p.vy * step;
-        p.life -= step / 40;
-        if (p.life <= 0) particles.splice(i, 1);
-      }
-    }
-
-    function gameOver() {
-      state = 'over';
-      finalScoreEl.textContent = score;
-      correctCountEl.textContent = correctAnswers;
-      sfx('wrong');
-      setTimeout(() => gameOverOverlay.classList.remove('hidden'), 500);
-    }
-
-    function startGame() {
-      score = 0; lives = 3; correctAnswers = 0;
-      scoreEl.textContent = '0';
-      livesEl.textContent = '❤❤❤';
-      enemies = []; particles = [];
-      shots = []; pendingEnemies = []; fireCd = 0;
-      player.x = W / 2; player.y = H / 2 + 60;
-      player.vx = 0; player.vy = 0; player.invuln = 0;
-      flashGreen = 0; flashRed = 0; shake = 0;
-      questionOrder = [];
-      nextQuestion();
-      spawnEnemy(); spawnEnemy();
-      state = 'playing';
-      startOverlay.classList.add('hidden');
-      gameOverOverlay.classList.add('hidden');
-      audio();
-    }
-
-    document.getElementById('startBtn').addEventListener('click', startGame);
-    document.getElementById('restartBtn').addEventListener('click', startGame);
-
     // ---------- Render ----------
     function drawGrid(time) {
-      // arena floor: perspective grid
+      // arena floor grid
       ctx.strokeStyle = 'rgba(0,229,255,0.12)';
       ctx.lineWidth = 1;
       for (let x = 0; x <= W; x += 50) {
-        ctx.beginPath(); ctx.moveTo(x, 100); ctx.lineTo(x, H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
       }
-      for (let y = 100; y <= H; y += 50) {
+      for (let y = 0; y <= H; y += 50) {
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
       }
       // glowing center safe zone
@@ -570,78 +463,6 @@
       ctx.setLineDash([4, 6]);
       ctx.beginPath(); ctx.arc(W / 2, H / 2 + 60, 60, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      // arena top border
-      const bg = ctx.createLinearGradient(0, 0, 0, 100);
-      bg.addColorStop(0, 'rgba(0,40,70,0.9)');
-      bg.addColorStop(1, 'rgba(0,40,70,0)');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, W, 100);
-    }
-
-    function drawPad(p) {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      const pulse = 0.6 + 0.4 * Math.sin(p.t / 12);
-      const col = p.correct ? '0,229,255' : '255,80,120';
-      // glow disc
-      const g = ctx.createRadialGradient(0, 0, 5, 0, 0, p.r * 1.4);
-      g.addColorStop(0, `rgba(${col},${0.25 * pulse})`);
-      g.addColorStop(1, `rgba(${col},0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(0, 0, p.r * 1.4, 0, Math.PI * 2); ctx.fill();
-      // hexagonal pad
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-        const px = Math.cos(a) * p.r, py = Math.sin(a) * p.r * 0.75;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fillStyle = `rgba(5,20,35,${p.dead ? 0.25 : 0.85})`;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(${col},${p.dead ? 0.3 : 0.8 * pulse})`;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      // answer text
-      ctx.fillStyle = p.dead ? 'rgba(140,160,180,0.4)' : '#e8f8ff';
-      ctx.font = 'bold 15px Arial';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      // wrap long answers to 2 lines
-      const words = p.text.split(' ');
-      if (ctx.measureText(p.text).width > p.r * 1.7 && words.length > 1) {
-        const mid = Math.ceil(words.length / 2);
-        ctx.fillText(words.slice(0, mid).join(' '), 0, -9);
-        ctx.fillText(words.slice(mid).join(' '), 0, 9);
-      } else {
-        ctx.fillText(p.text, 0, 1);
-      }
-      ctx.restore();
-    }
-
-    function drawShot(s) {
-      ctx.save();
-      // glowing blue plasma bolt with trail
-      const tx = s.x - s.vx * 3.2, ty = s.y - s.vy * 3.2;
-      ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 14;
-      const g = ctx.createLinearGradient(tx, ty, s.x, s.y);
-      g.addColorStop(0, 'rgba(0,229,255,0)');
-      g.addColorStop(0.6, 'rgba(127,243,255,0.9)');
-      g.addColorStop(1, '#ffffff');
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(s.x, s.y); ctx.stroke();
-      // bright core
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(s.x, s.y); ctx.stroke();
-      // muzzle spark head
-      const hg = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, 10);
-      hg.addColorStop(0, 'rgba(255,255,255,0.9)');
-      hg.addColorStop(1, 'rgba(0,229,255,0)');
-      ctx.fillStyle = hg;
-      ctx.beginPath(); ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
     }
 
     function drawPlayer(time) {
@@ -689,9 +510,11 @@
       ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(0, -30); ctx.stroke();
       ctx.fillStyle = `rgba(255,80,80,${0.5 + 0.5 * Math.sin(time / 100)})`;
       ctx.beginPath(); ctx.arc(0, -32, 2.5, 0, Math.PI * 2); ctx.fill();
-      // direction facing arm
+      // cannon arm (facing side)
       ctx.fillStyle = '#2a7a9a';
       ctx.fillRect(player.facing >= 0 ? 13 : -19, -6, 6, 4);
+      ctx.fillStyle = '#00e5ff';
+      ctx.fillRect(player.facing >= 0 ? 19 : -19, -5.5, 2, 3);
       ctx.restore();
     }
 
@@ -732,6 +555,32 @@
       ctx.restore();
     }
 
+    function drawShot(s) {
+      ctx.save();
+      // glowing blue plasma bolt with trail
+      const tx = s.x - s.vx * 3.2, ty = s.y - s.vy * 3.2;
+      ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 14;
+      const g = ctx.createLinearGradient(tx, ty, s.x, s.y);
+      g.addColorStop(0, 'rgba(0,229,255,0)');
+      g.addColorStop(0.6, 'rgba(127,243,255,0.9)');
+      g.addColorStop(1, '#ffffff');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(s.x, s.y); ctx.stroke();
+      // bright core
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(s.x, s.y); ctx.stroke();
+      // muzzle spark head
+      const hg = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, 10);
+      hg.addColorStop(0, 'rgba(255,255,255,0.9)');
+      hg.addColorStop(1, 'rgba(0,229,255,0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
     function draw(time) {
       ctx.save();
       if (shake > 0) {
@@ -743,7 +592,6 @@
 
       drawGrid(time);
 
-      for (const p of pads) drawPad(p);
       for (const e of enemies) drawEnemy(e, time);
       for (const s of shots) drawShot(s);
       drawPlayer(time);
@@ -785,7 +633,6 @@
       const rect = canvas.getBoundingClientRect();
       const tx = (e.clientX - rect.left) * (W / rect.width);
       const ty = (e.clientY - rect.top) * (H / rect.height);
-      lastMouse.x = tx; lastMouse.y = ty;
       const dx = tx - player.x, dy = ty - player.y;
       const d = Math.hypot(dx, dy);
       if (d > 10) {
