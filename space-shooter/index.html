@@ -259,6 +259,15 @@
         </div>
         <button id="buyShip">קנה</button>
       </div>
+      <div class="shop-item" id="itemCheckpoint">
+        <span class="icon">💾</span>
+        <div class="info">
+          <div class="name">שמירת שלב (Checkpoint)</div>
+          <div class="desc">שדרוג קבוע: מתחילים כל משחק חדש מהשלב הגבוה ביותר שהגעת אליו</div>
+          <div class="cost">עלות: 750 🪙</div>
+        </div>
+        <button id="buyCheckpoint">קנה</button>
+      </div>
       <button class="shop-close" id="shopClose">סגור והמשך משחק</button>
     </div>
   </div>
@@ -284,6 +293,7 @@
     const shopModal = document.getElementById('shopModal');
     const buyDoubleBtn = document.getElementById('buyDouble');
     const buyShipBtn = document.getElementById('buyShip');
+    const buyCheckpointBtn = document.getElementById('buyCheckpoint');
     const levelEl = document.getElementById('level');
     const levelBanner = document.getElementById('levelBanner');
 
@@ -343,6 +353,8 @@
     let coins = parseInt(localStorage.getItem('spaceCoins') || '0', 10);
     let hasDoubleShot = localStorage.getItem('spaceUpgDouble') === '1';
     let hasUpgradedShip = localStorage.getItem('spaceUpgShip') === '1';
+    let hasCheckpoint = localStorage.getItem('spaceUpgCheckpoint') === '1';
+    let maxLevelReached = parseInt(localStorage.getItem('spaceMaxLevel') || '1', 10);
     coinsEl.textContent = coins;
 
     function addCoins(n) {
@@ -363,6 +375,11 @@
         buyShipBtn.textContent = 'נרכש ✓';
         buyShipBtn.parentElement.querySelector('.cost').innerHTML = '<span class="purchased-badge">נרכש ✓</span>';
       }
+      if (hasCheckpoint) {
+        buyCheckpointBtn.disabled = true;
+        buyCheckpointBtn.textContent = 'נרכש ✓';
+        buyCheckpointBtn.parentElement.querySelector('.cost').innerHTML = '<span class="purchased-badge">נרכש ✓ (מתחילים משלב ' + maxLevelReached + ')</span>';
+      }
     }
     updateShopUI();
 
@@ -372,6 +389,8 @@
         if (coins >= 500) { addCoins(-500); hasDoubleShot = true; localStorage.setItem('spaceUpgDouble', '1'); ok = true; }
       } else if (upgrade === 'ship' && !hasUpgradedShip) {
         if (coins >= 1000) { addCoins(-1000); hasUpgradedShip = true; localStorage.setItem('spaceUpgShip', '1'); player.speed = 9; ok = true; }
+      } else if (upgrade === 'checkpoint' && !hasCheckpoint) {
+        if (coins >= 750) { addCoins(-750); hasCheckpoint = true; localStorage.setItem('spaceUpgCheckpoint', '1'); ok = true; }
       }
       if (ok) sfx('powerup');
       else {
@@ -384,6 +403,7 @@
     }
     buyDoubleBtn.addEventListener('click', () => buy('double'));
     buyShipBtn.addEventListener('click', () => buy('ship'));
+    buyCheckpointBtn.addEventListener('click', () => buy('checkpoint'));
 
     let stateBeforeShop = null;
     function openShop() {
@@ -435,6 +455,11 @@
       if (levelBannerTimer) clearTimeout(levelBannerTimer);
       levelBannerTimer = setTimeout(() => levelBanner.classList.remove('show'), 2000);
       sfx('powerup');
+      // persist highest level reached
+      if (level > maxLevelReached) {
+        maxLevelReached = level;
+        localStorage.setItem('spaceMaxLevel', String(maxLevelReached));
+      }
       // Boss encounter at the start of every 5th level
       if (n % 5 === 0 && !boss) spawnBoss();
     }
@@ -656,6 +681,14 @@
       if (levelBannerTimer) { clearTimeout(levelBannerTimer); levelBannerTimer = null; }
       updateHp();
       powerupStat.style.display = 'none';
+      // Level Checkpoint: owned → start at the highest level reached (with matching base score)
+      if (hasCheckpoint && maxLevelReached > 1) {
+        level = maxLevelReached;
+        levelEl.textContent = level;
+        score = (level - 1) * 500;
+        scoreEl.textContent = score;
+        if (level % 5 === 0) spawnBoss(); // entering a boss level means the boss is waiting
+      }
     }
 
     function startGame() {
