@@ -410,9 +410,12 @@
     const player = { x: W / 2, y: H - 70, w: 40, h: 40, hp: 100, speed: 6, invuln: 0 };
     let bullets = [], enemyBullets = [], asteroids = [], ufos = [], powerups = [], particles = [];
     let drones = [], turrets = [], meteors = [];
+    let aliens = [], alienBombs = [], superBombs = [], shockwaves = [];
+    let boss = null;
     let stars = [];
     let shootCd = 0, asteroidTimer = 0, ufoTimer = 0, powerupTimer = 0;
     let droneTimer = 0, turretTimer = 0, meteorTimer = 0;
+    let alienTimer = 0;
     let lastSpawnX = W / 2;
     let tripleShotTime = 0;
     let wave = 0, lastTime = 0;
@@ -432,6 +435,8 @@
       if (levelBannerTimer) clearTimeout(levelBannerTimer);
       levelBannerTimer = setTimeout(() => levelBanner.classList.remove('show'), 2000);
       sfx('powerup');
+      // Boss encounter at the start of every 5th level
+      if (n % 5 === 0 && !boss) spawnBoss();
     }
 
     function checkLevel() {
@@ -446,6 +451,42 @@
       }
     }
     initStars();
+
+    // ---- Star-Aliens (Level 3+): aliens riding glowing stars, cross the top and drop bombs ----
+    function spawnAlien() {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      aliens.push({
+        x: dir === 1 ? -40 : W + 40,
+        y: 70 + Math.random() * 80,
+        vx: dir * (1.4 + Math.random() * 1.2) * enemySpeedMult(),
+        t: 0,
+        dropCd: 50 + Math.random() * 80
+      });
+    }
+
+    // ---- Boss (Level 5): massive ship with super bombs ----
+    function spawnBoss() {
+      boss = {
+        x: W / 2, y: 110, w: 190, h: 90,
+        hp: 80, maxHp: 80,
+        t: 0,
+        superBombTimer: 240,
+        sprayTimer: 100
+      };
+    }
+
+    function bossDefeated() {
+      if (!boss) return;
+      for (let k = 0; k < 3; k++) {
+        spawnParticles(boss.x + (Math.random() - 0.5) * 160, boss.y + (Math.random() - 0.5) * 80, '#ff5ad4', 30);
+        spawnParticles(boss.x + (Math.random() - 0.5) * 160, boss.y + (Math.random() - 0.5) * 80, '#ffd34d', 20);
+      }
+      shockwaves.push({ x: boss.x, y: boss.y, r: 10, maxR: 260, alpha: 1 });
+      sfx('explosion');
+      addCoins(500);
+      addScore(1000); // may also advance the level
+      boss = null;
+    }
 
     function spawnAsteroid() {
       const r = 16 + Math.random() * 22;
@@ -601,8 +642,11 @@
       player.speed = hasUpgradedShip ? 9 : 6; // upgraded ship: +50% speed
       bullets = []; enemyBullets = []; asteroids = []; ufos = []; powerups = []; particles = [];
       drones = []; turrets = []; meteors = [];
+      aliens = []; alienBombs = []; superBombs = []; shockwaves = [];
+      boss = null;
       shootCd = 0; asteroidTimer = 0; ufoTimer = 200; powerupTimer = 400;
       droneTimer = 480; turretTimer = 900; meteorTimer = 1200;
+      alienTimer = 600;
       lastSpawnX = W / 2;
       tripleShotTime = 0;
       wave = 0;
@@ -664,32 +708,39 @@
 
       // spawn timers
       asteroidTimer -= dt / 16.67;
-      if (asteroidTimer <= 0) {
+      if (asteroidTimer <= 0 && !boss) {
         spawnAsteroid();
         if (Math.random() < Math.min(0.25 * diff * spawnRateMult(), 0.85)) spawnAsteroid();
         asteroidTimer = Math.max(20, (90 - wave * 4 - score / 50) / spawnRateMult());
       }
       ufoTimer -= dt / 16.67;
-      if (ufoTimer <= 0) {
+      if (ufoTimer <= 0 && !boss) {
         spawnUfo();
         ufoTimer = Math.max(120, (480 - score / 8) / spawnRateMult());
       }
       // new-hazard spawn timers (progressive by level)
       droneTimer -= dt / 16.67;
-      if (droneTimer <= 0 && level >= 2) {
+      if (droneTimer <= 0 && level >= 2 && !boss) {
         spawnDrone();
         if (Math.random() < 0.4) spawnDrone(); // sometimes a pair
         droneTimer = Math.max(90, (420 - level * 30) / spawnRateMult());
       }
       turretTimer -= dt / 16.67;
-      if (turretTimer <= 0 && level >= 3) {
+      if (turretTimer <= 0 && level >= 3 && !boss) {
         spawnTurret();
         turretTimer = Math.max(200, (700 - level * 40) / spawnRateMult());
       }
       meteorTimer -= dt / 16.67;
-      if (meteorTimer <= 0 && level >= 4) {
+      if (meteorTimer <= 0 && level >= 4 && !boss) {
         spawnMeteorWave();
         meteorTimer = Math.max(320, (900 - level * 50) / spawnRateMult());
+      }
+      // star-aliens (Level 3+)
+      alienTimer -= dt / 16.67;
+      if (alienTimer <= 0 && level >= 3 && !boss) {
+        spawnAlien();
+        if (Math.random() < 0.3) spawnAlien();
+        alienTimer = Math.max(160, (520 - level * 25) / spawnRateMult());
       }
       powerupTimer -= dt / 16.67;
       if (powerupTimer <= 0) {
@@ -902,6 +953,145 @@
         }
       }
 
+      // star-aliens (Level 3+)
+      for (let i = aliens.length - 1; i >= 0; i--) {
+        const a = aliens[i];
+        a.t += dt / 16.67;
+        a.x += a.vx * (dt / 16.67);
+        a.y = a.y + Math.sin(a.t / 20) * 0.4;
+        a.dropCd -= dt / 16.67;
+        if (a.dropCd <= 0 && a.x > 30 && a.x < W - 30) {
+          // drop bomb aimed loosely at the player
+          const dx = Math.max(-2, Math.min(2, (player.x - a.x) / 90));
+          alienBombs.push({ x: a.x, y: a.y + 18, vx: dx, vy: 2.2 * enemySpeedMult(), t: 0 });
+          a.dropCd = 110 + Math.random() * 70;
+        }
+        if (a.x < -70 || a.x > W + 70) { aliens.splice(i, 1); continue; }
+        let dead = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.hypot(b.x - a.x, b.y - a.y) < 26) { bullets.splice(j, 1); dead = true; break; }
+        }
+        if (dead) {
+          spawnParticles(a.x, a.y, '#ffd34d', 20);
+          spawnParticles(a.x, a.y, '#7fff4d', 12);
+          sfx('explosion');
+          addScore(30);
+          addCoins(30);
+          aliens.splice(i, 1);
+          continue;
+        }
+      }
+
+      // alien bombs (explode on impact — area damage)
+      for (let i = alienBombs.length - 1; i >= 0; i--) {
+        const b = alienBombs[i];
+        b.t += dt / 16.67;
+        b.x += b.vx * (dt / 16.67);
+        b.y += b.vy * (dt / 16.67);
+        let exploded = false;
+        // shot down mid-air
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const s = bullets[j];
+          if (Math.hypot(s.x - b.x, s.y - b.y) < 14) { bullets.splice(j, 1); exploded = true; break; }
+        }
+        // direct impact with player
+        if (!exploded && Math.hypot(b.x - player.x, b.y - player.y) < 26) exploded = true;
+        if (!exploded && b.y > player.y + 30) exploded = true; // detonates at the player's row
+        if (exploded) {
+          spawnParticles(b.x, b.y, '#7fff4d', 16);
+          spawnParticles(b.x, b.y, '#ffd34d', 10);
+          shockwaves.push({ x: b.x, y: b.y, r: 5, maxR: 90, alpha: 0.8 });
+          sfx('explosion');
+          if (Math.hypot(b.x - player.x, b.y - player.y) < 90) damagePlayer(15); // area damage
+          alienBombs.splice(i, 1);
+        }
+      }
+
+      // boss
+      if (boss) {
+        boss.t += dt / 16.67;
+        boss.x = W / 2 + Math.sin(boss.t / 90) * (W / 2 - 130);
+        boss.y = 110 + Math.sin(boss.t / 45) * 12;
+        // super bomb attack (פצצת על)
+        boss.superBombTimer -= dt / 16.67;
+        if (boss.superBombTimer <= 0) {
+          superBombs.push({
+            x: boss.x, y: boss.y + 55, r: 24, vy: 1.7, hp: 3, t: 0
+          });
+          sfx('shoot');
+          boss.superBombTimer = 280;
+        }
+        // side spray of aimed shots
+        boss.sprayTimer -= dt / 16.67;
+        if (boss.sprayTimer <= 0) {
+          for (const off of [-40, 0, 40]) {
+            enemyBullets.push({ x: boss.x + off, y: boss.y + 40, vy: 3.5 * enemySpeedMult() });
+          }
+          boss.sprayTimer = 150;
+        }
+        // player bullets vs boss
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const s = bullets[j];
+          if (Math.abs(s.x - boss.x) < boss.w / 2 && Math.abs(s.y - boss.y) < boss.h / 2) {
+            bullets.splice(j, 1);
+            boss.hp--;
+            spawnParticles(s.x, s.y, '#ff5ad4', 6);
+            if (boss.hp <= 0) { bossDefeated(); break; }
+          }
+        }
+        // ram the player
+        if (boss && Math.abs(boss.x - player.x) < boss.w / 2 + 16 && Math.abs(boss.y - player.y) < boss.h / 2 + 16) {
+          damagePlayer(30);
+        }
+      }
+
+      // super bombs (פצצת על) — destroy or dodge, or face the shockwave
+      for (let i = superBombs.length - 1; i >= 0; i--) {
+        const sb = superBombs[i];
+        sb.t += dt / 16.67;
+        sb.y += sb.vy * (dt / 16.67);
+        sb.x += Math.sin(sb.t / 25) * 0.8;
+        let destroyed = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const s = bullets[j];
+          if (Math.hypot(s.x - sb.x, s.y - sb.y) < sb.r + 4) {
+            bullets.splice(j, 1);
+            sb.hp--;
+            spawnParticles(sb.x, sb.y, '#ffd34d', 8);
+            if (sb.hp <= 0) destroyed = true;
+            break;
+          }
+        }
+        if (destroyed) {
+          // shot down safely: small blast, no damage
+          spawnParticles(sb.x, sb.y, '#ffd34d', 20);
+          spawnParticles(sb.x, sb.y, '#ff7020', 14);
+          sfx('explosion');
+          addScore(50);
+          addCoins(50);
+          superBombs.splice(i, 1);
+          continue;
+        }
+        // reaches the bottom third: massive shockwave
+        if (sb.y > H - 140) {
+          spawnParticles(sb.x, sb.y, '#ff4040', 40);
+          spawnParticles(sb.x, sb.y, '#ffd34d', 30);
+          shockwaves.push({ x: sb.x, y: sb.y, r: 10, maxR: 240, alpha: 1 });
+          sfx('explosion');
+          if (Math.hypot(sb.x - player.x, sb.y - player.y) < 220) damagePlayer(30);
+          superBombs.splice(i, 1);
+        }
+      }
+
+      // shockwave rings (visual)
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.r += (dt / 16.67) * 4;
+        sw.alpha -= dt / 500;
+        if (sw.alpha <= 0 || sw.r > sw.maxR) shockwaves.splice(i, 1);
+      }
+
       // powerups
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
@@ -1049,6 +1239,185 @@
       ctx.fillStyle = ck; ctx.fill();
       ctx.shadowColor = '#a0f0ff'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
       ctx.restore();
+    }
+
+    function drawAlien(a) {
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      // glowing star base
+      const starPulse = 0.7 + 0.3 * Math.sin(a.t / 15);
+      ctx.shadowColor = '#ffd34d'; ctx.shadowBlur = 14 * starPulse;
+      ctx.fillStyle = `rgba(255,220,60,${starPulse})`;
+      ctx.beginPath();
+      const spikes = 5, ro = 18, ri = 8;
+      for (let k = 0; k < spikes * 2; k++) {
+        const ang = (k / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+        const r = k % 2 === 0 ? ro : ri;
+        if (k === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r + 6);
+        else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r + 6);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      // alien body (little round green alien riding the star)
+      ctx.fillStyle = '#4dff88';
+      ctx.beginPath(); ctx.ellipse(0, -10, 9, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#00cc55'; ctx.lineWidth = 1.2; ctx.stroke();
+      // alien head
+      ctx.fillStyle = '#7dffaa';
+      ctx.beginPath(); ctx.ellipse(0, -20, 7, 7, 0, 0, Math.PI * 2); ctx.fill();
+      // antennae
+      ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-4, -24); ctx.lineTo(-8, -32); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4, -24); ctx.lineTo(8, -32); ctx.stroke();
+      ctx.fillStyle = '#ffd34d';
+      ctx.beginPath(); ctx.arc(-8, -32, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(8, -32, 2.5, 0, Math.PI * 2); ctx.fill();
+      // eyes
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(-3, -20, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(3, -20, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-2.5, -20.5, 0.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(3.5, -20.5, 0.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawAlienBomb(b) {
+      const pulse = 0.7 + 0.3 * Math.sin(b.t / 6);
+      const g = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, 14);
+      g.addColorStop(0, `rgba(255,255,100,${pulse})`);
+      g.addColorStop(0.5, `rgba(100,255,80,${0.9 * pulse})`);
+      g.addColorStop(1, 'rgba(0,200,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(b.x, b.y, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7fff4d';
+      ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function drawSuperBomb(sb) {
+      sb.t = sb.t || 0;
+      const pulse = 0.6 + 0.4 * Math.sin(sb.t / 10);
+      ctx.shadowColor = '#ff4040'; ctx.shadowBlur = 28 * pulse;
+      const g = ctx.createRadialGradient(sb.x, sb.y, sb.r * 0.2, sb.x, sb.y, sb.r * 2.5);
+      g.addColorStop(0, `rgba(255,255,180,${pulse})`);
+      g.addColorStop(0.4, `rgba(255,80,0,${0.9 * pulse})`);
+      g.addColorStop(1, 'rgba(180,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sb.x, sb.y, sb.r * 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sb.x, sb.y, sb.r, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff8d0'; ctx.fill();
+      ctx.shadowBlur = 0;
+      // HP pips
+      for (let k = 0; k < sb.hp; k++) {
+        ctx.fillStyle = '#ff4040';
+        ctx.fillRect(sb.x - 10 + k * 10, sb.y - sb.r - 10, 7, 4);
+      }
+      // label
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 11px Arial';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('פצצת על', sb.x, sb.y);
+    }
+
+    function drawShockwave(sw) {
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,160,60,${sw.alpha * 0.7})`;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r * 0.65, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,120,${sw.alpha * 0.4})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function drawBoss(b) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      // main engine glow
+      const g = 0.6 + 0.4 * Math.sin(lastTime / 40);
+      for (const ex of [-50, 0, 50]) {
+        const rg = ctx.createRadialGradient(ex, 44, 2, ex, 44, 32);
+        rg.addColorStop(0, `rgba(255,80,200,${g})`);
+        rg.addColorStop(1, 'rgba(80,0,200,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(ex, 44, 32, 0, Math.PI * 2); ctx.fill();
+      }
+      // fuselage
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.bezierCurveTo(70, -34, 95, 0, 95, 44);
+      ctx.lineTo(60, 44);
+      ctx.lineTo(40, 24);
+      ctx.lineTo(0, 30);
+      ctx.lineTo(-40, 24);
+      ctx.lineTo(-60, 44);
+      ctx.lineTo(-95, 44);
+      ctx.bezierCurveTo(-95, 0, -70, -34, 0, -44);
+      ctx.closePath();
+      const hull = ctx.createLinearGradient(0, -44, 0, 44);
+      hull.addColorStop(0, '#d060ff');
+      hull.addColorStop(0.5, '#7020c0');
+      hull.addColorStop(1, '#2a004a');
+      ctx.fillStyle = hull; ctx.fill();
+      ctx.shadowColor = '#c040ff'; ctx.shadowBlur = 20;
+      ctx.strokeStyle = '#e080ff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.shadowBlur = 0;
+      // swept wings
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.beginPath();
+        ctx.moveTo(70, 20);
+        ctx.lineTo(130, 44);
+        ctx.lineTo(80, 44);
+        ctx.closePath();
+        const wg = ctx.createLinearGradient(70, 0, 130, 0);
+        wg.addColorStop(0, '#ff40e0');
+        wg.addColorStop(1, '#4000a0');
+        ctx.fillStyle = wg; ctx.fill();
+        ctx.strokeStyle = '#ff80ff'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.restore();
+      }
+      // cannons
+      for (const cx of [-40, 40]) {
+        ctx.fillStyle = '#5a2070';
+        ctx.fillRect(cx - 5, 30, 10, 28);
+        ctx.strokeStyle = '#c060ff'; ctx.lineWidth = 1.2; ctx.strokeRect(cx - 5, 30, 10, 28);
+      }
+      // cockpit
+      ctx.beginPath();
+      ctx.ellipse(0, -18, 22, 14, 0, 0, Math.PI * 2);
+      const ck = ctx.createRadialGradient(0, -18, 2, 0, -18, 20);
+      ck.addColorStop(0, 'rgba(220,180,255,0.9)');
+      ck.addColorStop(1, 'rgba(80,0,160,0.6)');
+      ctx.fillStyle = ck; ctx.fill();
+      // pulsing eye slit
+      const eyeG = 0.6 + 0.4 * Math.sin(lastTime / 25);
+      ctx.fillStyle = `rgba(255,0,100,${eyeG})`;
+      ctx.beginPath(); ctx.ellipse(0, -18, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBossHpBar() {
+      if (!boss) return;
+      const bw = W - 60, bh = 18;
+      const bx = 30, by = 12;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      ctx.fillStyle = '#1a0028';
+      ctx.fillRect(bx, by, bw, bh);
+      const pct = Math.max(0, boss.hp / boss.maxHp);
+      const hg = ctx.createLinearGradient(bx, 0, bx + bw * pct, 0);
+      hg.addColorStop(0, '#ff40ff');
+      hg.addColorStop(1, '#7000c0');
+      ctx.fillStyle = hg;
+      ctx.fillRect(bx, by, bw * pct, bh);
+      ctx.strokeStyle = '#c060ff'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('👾 BOSS', bx + bw / 2, by + bh / 2 + 1);
     }
 
     function drawDrone(d) {
@@ -1243,7 +1612,17 @@
       for (const m of meteors) drawMeteor(m);
       for (const d of drones) drawDrone(d);
       for (const t of turrets) drawTurret(t);
+      for (const a of aliens) drawAlien(a);
+      if (boss) drawBoss(boss);
       drawPlayer();
+
+      // alien bombs & super bombs
+      for (const b of alienBombs) drawAlienBomb(b);
+      for (const sb of superBombs) drawSuperBomb(sb);
+      // shockwaves
+      for (const sw of shockwaves) drawShockwave(sw);
+      // boss HP bar (top)
+      drawBossHpBar();
 
       // particles
       for (const p of particles) {
