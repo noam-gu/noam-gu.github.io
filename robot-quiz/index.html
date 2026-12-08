@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>מרוץ הרובוטים 🤖</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: radial-gradient(ellipse at bottom, #0d0526 0%, #03030c 100%);
+      color: #e8f8ff;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .back-btn {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 100;
+      background: rgba(255,255,255,0.1);
+      color: #e8f8ff;
+      text-decoration: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.25);
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    .back-btn:hover { background: rgba(255,255,255,0.22); }
+    .hud {
+      width: 800px;
+      max-width: 96vw;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      margin-bottom: 10px;
+      font-size: 17px;
+      text-shadow: 0 0 8px #00e5ff;
+    }
+    .hud .stat b { color: #7ff3ff; }
+    .hud .lives { color: #ff5a7a; letter-spacing: 3px; }
+    .question-banner {
+      width: 800px;
+      max-width: 96vw;
+      background: linear-gradient(180deg, rgba(0,30,60,0.85), rgba(0,10,30,0.85));
+      border: 1px solid #1e5a7a;
+      border-radius: 10px;
+      padding: 12px 18px;
+      margin-bottom: 10px;
+      font-size: 19px;
+      font-weight: bold;
+      text-align: center;
+      color: #bfefff;
+      text-shadow: 0 0 10px #00e5ff;
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #gameWrap { position: relative; width: 800px; max-width: 96vw; }
+    canvas {
+      display: block;
+      width: 100%;
+      border: 2px solid #1e5a7a;
+      border-radius: 10px;
+      background: #03030c;
+      box-shadow: 0 0 30px rgba(0,229,255,0.25);
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(2,4,12,0.85);
+      border-radius: 10px;
+      text-align: center;
+      z-index: 10;
+    }
+    .overlay.hidden { display: none; }
+    .overlay h2 {
+      font-size: 40px;
+      text-shadow: 0 0 22px #00e5ff;
+      color: #fff;
+    }
+    .overlay p { color: #9fd4e8; font-size: 17px; }
+    .overlay .btn {
+      background: linear-gradient(180deg, #00c4e5, #00688a);
+      color: #fff;
+      border: none;
+      padding: 12px 36px;
+      font-size: 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 0 18px rgba(0,229,255,0.6);
+      transition: transform 0.15s;
+    }
+    .overlay .btn:hover { transform: scale(1.05); }
+    .instructions { color: #7f9fb8; font-size: 14px; line-height: 1.7; }
+    @media (max-width: 640px) {
+      .hud { font-size: 13px; flex-wrap: wrap; }
+      .question-banner { font-size: 15px; }
+      .overlay h2 { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="back-btn" href="../index.html">⬅ חזרה לתפריט הראשי</a>
+  <div class="hud">
+    <span class="stat">ניקוד: <b id="score">0</b></span>
+    <span class="stat">שאלה: <b id="qNum">1</b></span>
+    <span class="stat">חיים: <span class="lives" id="lives">❤❤❤</span></span>
+  </div>
+  <div class="question-banner" id="questionBanner">לחץ "שחק" כדי להתחיל!</div>
+  <div id="gameWrap">
+    <canvas id="game" width="800" height="600"></canvas>
+    <div class="overlay" id="startOverlay">
+      <h2>🤖 מרוץ הרובוטים 🤖</h2>
+      <p>ענה נכון על ידי ריצה אל כרית התשובה הנכונה!</p>
+      <div class="instructions">
+        חצים / WASD — תנועה &nbsp;•&nbsp; היזהר מהרובוטים האדומים!
+      </div>
+      <button class="btn" id="startBtn">שחק עכשיו</button>
+    </div>
+    <div class="overlay hidden" id="gameOverOverlay">
+      <h2>המשחק נגמר ⚡</h2>
+      <p>הניקוד שלך: <b id="finalScore">0</b></p>
+      <p>ענית נכונה על <b id="correctCount">0</b> שאלות</p>
+      <button class="btn" id="restartBtn">שחק שוב</button>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    const scoreEl = document.getElementById('score');
+    const qNumEl = document.getElementById('qNum');
+    const livesEl = document.getElementById('lives');
+    const banner = document.getElementById('questionBanner');
+    const startOverlay = document.getElementById('startOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const correctCountEl = document.getElementById('correctCount');
+
+    // ---------- Audio (Web Audio API) ----------
+    let audioCtx = null;
+    function audio() {
+      if (!audioCtx) {
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+    function sfx(type) {
+      const ac = audio(); if (!ac) return;
+      const t = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.connect(gain); gain.connect(ac.destination);
+      if (type === 'correct') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523, t);
+        osc.frequency.setValueAtTime(659, t + 0.09);
+        osc.frequency.setValueAtTime(784, t + 0.18);
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+        osc.start(t); osc.stop(t + 0.35);
+      } else if (type === 'wrong') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(220, t);
+        osc.frequency.exponentialRampToValueAtTime(90, t + 0.3);
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        osc.start(t); osc.stop(t + 0.3);
+      } else if (type === 'hit') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, t);
+        osc.frequency.exponentialRampToValueAtTime(50, t + 0.25);
+        gain.gain.setValueAtTime(0.14, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+        osc.start(t); osc.stop(t + 0.25);
+      } else if (type === 'step') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, t);
+        gain.gain.setValueAtTime(0.04, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        osc.start(t); osc.stop(t + 0.06);
+      }
+    }
+
+    // ---------- Question bank (20+ Hebrew questions) ----------
+    const QUESTIONS = [
+      { q: 'כמה זה 7 × 8?', a: ['56', '54', '48', '64'], c: 0 },
+      { q: 'מהי כוח המשיכה על כדור הארץ?', a: ['9.8 מטר לשנייה בריבוע', '3.7 מטר לשנייה בריבוע', '1.6 מטר לשנייה בריבוע', '0 מטר לשנייה בריבוע'], c: 0 },
+      { q: 'מהי החיה הגדולה בעולם?', a: ['לווייתן כחול', 'פיל אפריקני', 'כריש לבן', 'ג׳ירפה'], c: 0 },
+      { q: 'כמה צלעות יש למשולש?', a: ['3', '4', '5', '6'], c: 0 },
+      { q: 'איזה כוכב לכת נקרא "הכוכב האדום"?', a: ['מאדים', 'נוגה', 'צדק', 'כוכב חמה'], c: 0 },
+      { q: 'כמה זה 15% מתוך 200?', a: ['30', '20', '25', '35'], c: 0 },
+      { q: 'מהו היסוד הכימי שסימנו O?', a: ['חמצן', 'זהב', 'פחמן', 'ברזל'], c: 0 },
+      { q: 'באיזו יבשת נמצאת ישראל?', a: ['אסיה', 'אירופה', 'אפריקה', 'אמריקה'], c: 0 },
+      { q: 'כמה ימים יש בשנה מעוברת?', a: ['366', '365', '364', '367'], c: 0 },
+      { q: 'מהי מהירות האור בערך?', a: ['300,000 ק"מ בשנייה', '150,000 ק"מ בשנייה', '30,000 ק"מ בשנייה', '3,000 ק"מ בשנייה'], c: 0 },
+      { q: 'מי כתב את "הנסיך הקטן"?', a: ['אנטואן דה סנט-אכזופרי', 'חיים נחמן ביאליק', 'לאה גולדברג', 'א"ב יהושע'], c: 0 },
+      { q: 'כמה זה 9 בחזקת 2 (9²)?', a: ['81', '18', '72', '99'], c: 0 },
+      { q: 'איזה איבר בגוף מסנן את הדם?', a: ['הכליות', 'הלב', 'הכבד בלבד', 'הריאות'], c: 0 },
+      { q: 'מהי בירת צרפת?', a: ['פריז', 'ליון', 'מרסיי', 'ברלין'], c: 0 },
+      { q: 'כמה רבעים יש בשעה?', a: ['4', '2', '3', '6'], c: 0 },
+      { q: 'איזה בעל חיים הוא יונק?', a: ['דולפין', 'כריש', 'תנין', 'פרפר'], c: 0 },
+      { q: 'מהו המספר הראשוני הזוגי היחיד?', a: ['2', '1', '0', '4'], c: 0 },
+      { q: 'כמה עצמות יש בגוף אדם בוגר?', a: ['206', '180', '250', '300'], c: 0 },
+      { q: 'מהי המדינה הגדולה בעולם בשטחה?', a: ['רוסיה', 'סין', 'קנדה', 'ארצות הברית'], c: 0 },
+      { q: 'מהו 100 חלוקה ב-4?', a: ['25', '20', '40', '50'], c: 0 },
+      { q: 'איזה כוכב לכת הוא הגדול במערכת השמש?', a: ['צדק', 'שבתאי', 'כדור הארץ', 'אורנוס'], c: 0 },
+      { q: 'מהו הנוזל שמרכיב את רוב גוף האדם?', a: ['מים', 'דם', 'שומן', 'חלבון'], c: 0 },
+      { q: 'כמה מיתרים יש לגיטרה רגילה?', a: ['6', '4', '5', '7'], c: 0 },
+      { q: 'מהי התאריך של חג הפורים (על פי לוח העברי)?', a: ['י"ד באדר', 'ט"ו בשבט', 'ו כסלו', 'ה אייר'], c: 0 }
+    ];
+
+    // ---------- State ----------
+    let state = 'menu';
+    let score = 0, lives = 3, qIndex = 0, correctAnswers = 0;
+    let questionOrder = [];
+    let pads = [], enemies = [];
+    let flashGreen = 0, flashRed = 0, shake = 0;
+    let lastTime = 0, stepSfxCd = 0;
+
+    const player = {
+      x: W / 2, y: H / 2 + 60, vx: 0, vy: 0, r: 18,
+      speed: 0.55, fric: 0.88, invuln: 0, facing: 1
+    };
+
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) e.preventDefault();
+      keys[e.code] = true;
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // ---------- Questions & pads ----------
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function nextQuestion() {
+      if (questionOrder.length === 0) questionOrder = shuffle(QUESTIONS.map((_, i) => i));
+      qIndex = questionOrder.pop();
+      const q = QUESTIONS[qIndex];
+      banner.textContent = q.q;
+      qNumEl.textContent = correctAnswers + 1;
+      // build pads: correct answer + 2-3 wrong answers, shuffled
+      const wrong = shuffle(q.a.filter((_, i) => i !== q.c));
+      const count = 3 + (Math.random() < 0.45 ? 1 : 0); // 3-4 pads
+      const answers = shuffle([q.a[q.c], ...wrong.slice(0, count - 1)]);
+      const spots = pickPadSpots(answers.length);
+      pads = answers.map((text, i) => ({
+        x: spots[i].x, y: spots[i].y, r: 52,
+        text, correct: text === q.a[q.c],
+        t: Math.random() * 100, dead: false
+      }));
+    }
+
+    function pickPadSpots(n) {
+      // keep pads apart from each other and away from the center spawn
+      const spots = [];
+      let guard = 0;
+      while (spots.length < n && guard < 500) {
+        guard++;
+        const x = 90 + Math.random() * (W - 180);
+        const y = 150 + Math.random() * (H - 220);
+        let ok = Math.hypot(x - W / 2, y - (H / 2 + 60)) > 110;
+        for (const s of spots) {
+          if (Math.hypot(x - s.x, y - s.y) < 150) ok = false;
+        }
+        if (ok) spots.push({ x, y });
+      }
+      if (spots.length < n) { // fallback grid
+        spots.length = 0;
+        for (let i = 0; i < n; i++) {
+          spots.push({ x: 130 + (i % 2) * (W - 260) + (Math.random() - 0.5) * 60, y: 190 + Math.floor(i / 2) * 160 + (Math.random() - 0.5) * 40 });
+        }
+      }
+      return spots;
+    }
+
+    // ---------- Enemies ----------
+    function spawnEnemy() {
+      const edge = Math.floor(Math.random() * 4);
+      let x, y;
+      if (edge === 0) { x = Math.random() * W; y = -30; }
+      else if (edge === 1) { x = W + 30; y = Math.random() * H; }
+      else if (edge === 2) { x = Math.random() * W; y = H + 30; }
+      else { x = -30; y = Math.random() * H; }
+      enemies.push({
+        x, y, vx: 0, vy: 0,
+        wander: Math.random() * Math.PI * 2,
+        wanderCd: 0,
+        r: 17
+      });
+    }
+
+    function enemySpeed() {
+      return 0.11 + Math.min(score / 1500, 0.10); // grows slightly with score
+    }
+
+    // ---------- Update ----------
+    function update(dt) {
+      const step = dt / 16.67;
+      if (flashGreen > 0) flashGreen -= dt / 400;
+      if (flashRed > 0) flashRed -= dt / 400;
+      if (shake > 0) shake -= dt / 200;
+      if (state !== 'playing') return;
+
+      if (player.invuln > 0) player.invuln -= step;
+
+      // player movement (smooth acceleration)
+      let ax = 0, ay = 0;
+      if (keys['ArrowLeft'] || keys['KeyA']) ax -= 1;
+      if (keys['ArrowRight'] || keys['KeyD']) ax += 1;
+      if (keys['ArrowUp'] || keys['KeyW']) ay -= 1;
+      if (keys['ArrowDown'] || keys['KeyS']) ay += 1;
+      if (ax !== 0) player.facing = ax;
+      player.vx = player.vx * Math.pow(player.fric, step) + ax * player.speed * step;
+      player.vy = player.vy * Math.pow(player.fric, step) + ay * player.speed * step;
+      player.x += player.vx * step;
+      player.y += player.vy * step;
+      player.x = Math.max(24, Math.min(W - 24, player.x));
+      player.y = Math.max(120, Math.min(H - 24, player.y));
+
+      // movement hum
+      const moving = ax !== 0 || ay !== 0;
+      stepSfxCd -= step;
+      if (moving && stepSfxCd <= 0) { sfx('step'); stepSfxCd = 14; }
+
+      // pads
+      for (const p of pads) {
+        p.t += step;
+        if (p.dead) continue;
+        if (Math.hypot(player.x - p.x, player.y - p.y) < p.r + 8) {
+          if (p.correct) {
+            score += 100;
+            scoreEl.textContent = score;
+            correctAnswers++;
+            flashGreen = 1;
+            sfx('correct');
+            spawnBurst(p.x, p.y, '#4dffa0', 26);
+            setTimeout(() => { if (state === 'playing') nextQuestion(); }, 350);
+            for (const pd of pads) pd.dead = true; // stop further touching
+          } else {
+            p.dead = true;
+            flashRed = 1;
+            shake = 1;
+            sfx('wrong');
+            loseLife();
+            spawnBurst(p.x, p.y, '#ff4d6a', 18);
+          }
+        }
+      }
+
+      // enemies
+      const maxEnemies = 2 + Math.min(Math.floor(score / 300), 4);
+      if (enemies.length < maxEnemies && Math.random() < 0.01 * step) spawnEnemy();
+      const esp = enemySpeed();
+      for (const e of enemies) {
+        const dx = player.x - e.x, dy = player.y - e.y;
+        const dist = Math.hypot(dx, dy);
+        e.wanderCd -= step;
+        if (e.wanderCd <= 0) { e.wander = Math.random() * Math.PI * 2; e.wanderCd = 60 + Math.random() * 90; }
+        if (dist < 280 && player.invuln <= 0) {
+          // chase the player
+          e.vx = e.vx * 0.95 + (dx / (dist || 1)) * esp * step;
+          e.vy = e.vy * 0.95 + (dy / (dist || 1)) * esp * step;
+        } else {
+          // patrol
+          e.vx = e.vx * 0.98 + Math.cos(e.wander) * esp * 0.35 * step;
+          e.vy = e.vy * 0.98 + Math.sin(e.wander) * esp * 0.35 * step;
+        }
+        const ev = Math.hypot(e.vx, e.vy);
+        if (ev > 2.2) { e.vx = e.vx / ev * 2.2; e.vy = e.vy / ev * 2.2; }
+        e.x += e.vx * step;
+        e.y += e.vy * step;
+        e.x = Math.max(20, Math.min(W - 20, e.x));
+        e.y = Math.max(110, Math.min(H - 20, e.y));
+        // collision with player
+        if (player.invuln <= 0 && Math.hypot(player.x - e.x, player.y - e.y) < player.r + e.r) {
+          sfx('hit');
+          shake = 1;
+          spawnBurst(player.x, player.y, '#ff5a5a', 20);
+          // reset player to safe center
+          player.x = W / 2;
+          player.y = H / 2 + 60;
+          player.vx = 0; player.vy = 0;
+          player.invuln = 130;
+          loseLife();
+        }
+      }
+
+      updateParticles(step);
+    }
+
+    function loseLife() {
+      lives--;
+      livesEl.textContent = '❤'.repeat(Math.max(0, lives)) + '♡'.repeat(Math.max(0, 3 - lives));
+      if (lives <= 0) gameOver();
+    }
+
+    function spawnBurst(x, y, color, n) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1 + Math.random() * 4;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color, size: 2 + Math.random() * 3 });
+      }
+    }
+
+    let particles = [];
+    function updateParticles(step) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * step; p.y += p.vy * step;
+        p.life -= step / 40;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    function gameOver() {
+      state = 'over';
+      finalScoreEl.textContent = score;
+      correctCountEl.textContent = correctAnswers;
+      sfx('wrong');
+      setTimeout(() => gameOverOverlay.classList.remove('hidden'), 500);
+    }
+
+    function startGame() {
+      score = 0; lives = 3; correctAnswers = 0;
+      scoreEl.textContent = '0';
+      livesEl.textContent = '❤❤❤';
+      enemies = []; particles = [];
+      player.x = W / 2; player.y = H / 2 + 60;
+      player.vx = 0; player.vy = 0; player.invuln = 0;
+      flashGreen = 0; flashRed = 0; shake = 0;
+      questionOrder = [];
+      nextQuestion();
+      spawnEnemy(); spawnEnemy();
+      state = 'playing';
+      startOverlay.classList.add('hidden');
+      gameOverOverlay.classList.add('hidden');
+      audio();
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', startGame);
+
+    // ---------- Render ----------
+    function drawGrid(time) {
+      // arena floor: perspective grid
+      ctx.strokeStyle = 'rgba(0,229,255,0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= W; x += 50) {
+        ctx.beginPath(); ctx.moveTo(x, 100); ctx.lineTo(x, H); ctx.stroke();
+      }
+      for (let y = 100; y <= H; y += 50) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+      // glowing center safe zone
+      const cz = ctx.createRadialGradient(W / 2, H / 2 + 60, 10, W / 2, H / 2 + 60, 120);
+      cz.addColorStop(0, 'rgba(0,229,255,0.10)');
+      cz.addColorStop(1, 'rgba(0,229,255,0)');
+      ctx.fillStyle = cz;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2 + 60, 120, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,229,255,0.25)';
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath(); ctx.arc(W / 2, H / 2 + 60, 60, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // arena top border
+      const bg = ctx.createLinearGradient(0, 0, 0, 100);
+      bg.addColorStop(0, 'rgba(0,40,70,0.9)');
+      bg.addColorStop(1, 'rgba(0,40,70,0)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, 100);
+    }
+
+    function drawPad(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      const pulse = 0.6 + 0.4 * Math.sin(p.t / 12);
+      const col = p.correct ? '0,229,255' : '255,80,120';
+      // glow disc
+      const g = ctx.createRadialGradient(0, 0, 5, 0, 0, p.r * 1.4);
+      g.addColorStop(0, `rgba(${col},${0.25 * pulse})`);
+      g.addColorStop(1, `rgba(${col},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, p.r * 1.4, 0, Math.PI * 2); ctx.fill();
+      // hexagonal pad
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        const px = Math.cos(a) * p.r, py = Math.sin(a) * p.r * 0.75;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(5,20,35,${p.dead ? 0.25 : 0.85})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${col},${p.dead ? 0.3 : 0.8 * pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      // answer text
+      ctx.fillStyle = p.dead ? 'rgba(140,160,180,0.4)' : '#e8f8ff';
+      ctx.font = 'bold 15px Arial';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // wrap long answers to 2 lines
+      const words = p.text.split(' ');
+      if (ctx.measureText(p.text).width > p.r * 1.7 && words.length > 1) {
+        const mid = Math.ceil(words.length / 2);
+        ctx.fillText(words.slice(0, mid).join(' '), 0, -9);
+        ctx.fillText(words.slice(mid).join(' '), 0, 9);
+      } else {
+        ctx.fillText(p.text, 0, 1);
+      }
+      ctx.restore();
+    }
+
+    function drawPlayer(time) {
+      if (state !== 'playing') return;
+      if (player.invuln > 0 && Math.floor(player.invuln / 6) % 2 === 0) return;
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      // hover glow
+      const hg = ctx.createRadialGradient(0, 14, 4, 0, 14, 30);
+      hg.addColorStop(0, 'rgba(0,229,255,0.4)');
+      hg.addColorStop(1, 'rgba(0,229,255,0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(0, 14, 30, 0, Math.PI * 2); ctx.fill();
+      // treads
+      ctx.fillStyle = '#28405a';
+      ctx.fillRect(-14, 8, 28, 10);
+      ctx.fillStyle = '#4070a0';
+      for (let i = -12; i <= 12; i += 6) {
+        const roll = Math.sin(time / 60 + i) * 2;
+        ctx.fillRect(i - 2, 9 + roll * 0.3, 4, 8);
+      }
+      // body
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-13, -8, 26, 18, 4) : ctx.rect(-13, -8, 26, 18);
+      const body = ctx.createLinearGradient(0, -8, 0, 10);
+      body.addColorStop(0, '#9fe8ff');
+      body.addColorStop(1, '#2a7a9a');
+      ctx.fillStyle = body; ctx.fill();
+      ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 1.5; ctx.stroke();
+      // chest light
+      ctx.fillStyle = `rgba(0,229,255,${0.5 + 0.5 * Math.sin(time / 200)})`;
+      ctx.beginPath(); ctx.arc(0, 2, 3, 0, Math.PI * 2); ctx.fill();
+      // head
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-10, -22, 20, 13, 3) : ctx.rect(-10, -22, 20, 13);
+      ctx.fillStyle = '#7fd0e8'; ctx.fill();
+      ctx.strokeStyle = '#00e5ff'; ctx.stroke();
+      // eyes
+      const eye = 0.6 + 0.4 * Math.sin(time / 150);
+      ctx.fillStyle = `rgba(255,255,150,${eye})`;
+      ctx.beginPath(); ctx.arc(-4.5, -16, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4.5, -16, 2.5, 0, Math.PI * 2); ctx.fill();
+      // antenna
+      ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(0, -30); ctx.stroke();
+      ctx.fillStyle = `rgba(255,80,80,${0.5 + 0.5 * Math.sin(time / 100)})`;
+      ctx.beginPath(); ctx.arc(0, -32, 2.5, 0, Math.PI * 2); ctx.fill();
+      // direction facing arm
+      ctx.fillStyle = '#2a7a9a';
+      ctx.fillRect(player.facing >= 0 ? 13 : -19, -6, 6, 4);
+      ctx.restore();
+    }
+
+    function drawEnemy(e, time) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 0.5 + 0.5 * Math.sin(time / 120 + e.x);
+      // danger glow
+      const g = ctx.createRadialGradient(0, 0, 3, 0, 0, 26);
+      g.addColorStop(0, `rgba(255,60,60,${0.3 * pulse})`);
+      g.addColorStop(1, 'rgba(255,60,60,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
+      // treads
+      ctx.fillStyle = '#401818';
+      ctx.fillRect(-13, 8, 26, 9);
+      // body
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-12, -8, 24, 17, 4) : ctx.rect(-12, -8, 24, 17);
+      const body = ctx.createLinearGradient(0, -8, 0, 9);
+      body.addColorStop(0, '#ff9a9a');
+      body.addColorStop(1, '#7a1a1a');
+      ctx.fillStyle = body; ctx.fill();
+      ctx.strokeStyle = '#ff4040'; ctx.lineWidth = 1.5; ctx.stroke();
+      // head visor
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-9, -21, 18, 12, 3) : ctx.rect(-9, -21, 18, 12);
+      ctx.fillStyle = '#5a1010'; ctx.fill();
+      ctx.strokeStyle = '#ff4040'; ctx.stroke();
+      // visor scan line
+      const scan = ((time / 5) % 16) - 8;
+      ctx.fillStyle = `rgba(255,60,60,${0.6 * pulse})`;
+      ctx.fillRect(scan, -20, 3, 10);
+      // shoulder spikes
+      ctx.fillStyle = '#a03030';
+      ctx.beginPath(); ctx.moveTo(-12, -6); ctx.lineTo(-18, -10); ctx.lineTo(-12, -2); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(12, -6); ctx.lineTo(18, -10); ctx.lineTo(12, -2); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    function draw(time) {
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * 10 * shake, (Math.random() - 0.5) * 10 * shake);
+      }
+      ctx.clearRect(-20, -20, W + 40, H + 40);
+      ctx.fillStyle = '#03030c';
+      ctx.fillRect(-20, -20, W + 40, H + 40);
+
+      drawGrid(time);
+
+      for (const p of pads) drawPad(p);
+      for (const e of enemies) drawEnemy(e, time);
+      drawPlayer(time);
+
+      // particles
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // full-screen flashes
+      if (flashGreen > 0) {
+        ctx.fillStyle = `rgba(77,255,160,${flashGreen * 0.18})`;
+        ctx.fillRect(-20, -20, W + 40, H + 40);
+      }
+      if (flashRed > 0) {
+        ctx.fillStyle = `rgba(255,77,106,${flashRed * 0.18})`;
+        ctx.fillRect(-20, -20, W + 40, H + 40);
+      }
+      ctx.restore();
+    }
+
+    // ---------- Main loop ----------
+    function loop(ts) {
+      if (!lastTime) lastTime = ts;
+      const dt = Math.min(50, ts - lastTime);
+      lastTime = ts;
+      update(dt);
+      draw(ts);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    // touch support: drag to steer
+    canvas.addEventListener('pointermove', e => {
+      if (state !== 'playing') return;
+      const rect = canvas.getBoundingClientRect();
+      const tx = (e.clientX - rect.left) * (W / rect.width);
+      const ty = (e.clientY - rect.top) * (H / rect.height);
+      const dx = tx - player.x, dy = ty - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 10) {
+        player.vx += (dx / d) * 0.5;
+        player.vy += (dy / d) * 0.5;
+        if (Math.abs(dx) > 5) player.facing = dx > 0 ? 1 : -1;
+      }
+    });
+  })();
+  </script>
+</body>
+</html>
