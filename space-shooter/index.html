@@ -409,16 +409,19 @@
     // ---------- Entities ----------
     const player = { x: W / 2, y: H - 70, w: 40, h: 40, hp: 100, speed: 6, invuln: 0 };
     let bullets = [], enemyBullets = [], asteroids = [], ufos = [], powerups = [], particles = [];
+    let drones = [], turrets = [], meteors = [];
     let stars = [];
     let shootCd = 0, asteroidTimer = 0, ufoTimer = 0, powerupTimer = 0;
+    let droneTimer = 0, turretTimer = 0, meteorTimer = 0;
+    let lastSpawnX = W / 2;
     let tripleShotTime = 0;
     let wave = 0, lastTime = 0;
     let level = 1;
     let levelBannerTimer = null;
 
     // Difficulty multipliers derived from current level
-    function spawnRateMult() { return Math.pow(1.15, level - 1); }   // spawn rate +15% per level
-    function enemySpeedMult() { return Math.pow(1.10, level - 1); } // enemy speed +10% per level
+    function spawnRateMult() { return Math.pow(1.25, level - 1); }   // spawn rate +25% per level
+    function enemySpeedMult() { return Math.pow(1.15, level - 1); } // enemy speed +15% per level
 
     function setLevel(n) {
       if (n === level) return;
@@ -446,8 +449,21 @@
 
     function spawnAsteroid() {
       const r = 16 + Math.random() * 22;
+      // variety: random wave pattern per spawn
+      const pattern = Math.random();
+      let x;
+      if (pattern < 0.2) {
+        x = Math.max(r, Math.min(W - r, lastSpawnX + (Math.random() - 0.5) * 120)); // cluster
+      } else if (pattern < 0.4) {
+        x = Math.random() < 0.5 ? r + 20 + Math.random() * 60 : W - r - 20 - Math.random() * 60; // edge flank
+      } else if (pattern < 0.55) {
+        x = Math.max(r, Math.min(W - r, (player.x + (Math.random() - 0.5) * 200))); // near player column
+      } else {
+        x = r + Math.random() * (W - 2 * r); // scattered
+      }
+      lastSpawnX = x;
       asteroids.push({
-        x: r + Math.random() * (W - 2 * r), y: -r, r,
+        x, y: -r, r,
         vy: (1.2 + Math.random() * 1.4 + Math.min(score / 800, 2)) * enemySpeedMult(),
         vx: (Math.random() - 0.5) * 1.5,
         rot: Math.random() * Math.PI * 2,
@@ -462,12 +478,54 @@
     }
 
     function spawnUfo() {
+      const hunt = Math.random() < 0.35; // variety: some UFOs hunt the player's column
       ufos.push({
-        x: 60 + Math.random() * (W - 120), y: -40, w: 56, h: 30,
+        x: hunt ? Math.max(60, Math.min(W - 60, player.x + (Math.random() - 0.5) * 80)) : 60 + Math.random() * (W - 120),
+        y: -40, w: 56, h: 30,
         vy: (1 + Math.min(score / 1000, 1.5)) * enemySpeedMult(),
         vx: (Math.random() - 0.5) * 2,
         shootCd: 60 + Math.random() * 60
       });
+    }
+
+    // ---- Kamikaze Drones (Level 2+): fast red triangles that dive at the player ----
+    function spawnDrone() {
+      drones.push({
+        x: 30 + Math.random() * (W - 60), y: -20, w: 26, h: 30,
+        vy: (2.6 + Math.random()) * enemySpeedMult(),
+        vx: 0
+      });
+    }
+
+    // ---- Laser Turrets (Level 3+): armored ships that pause, warn, then fire a beam ----
+    function spawnTurret() {
+      turrets.push({
+        x: 80 + Math.random() * (W - 160), y: -30, w: 54, h: 40,
+        vy: 2 * enemySpeedMult(),
+        targetY: 90 + Math.random() * 80,
+        hp: 3,
+        phase: 'entering', // entering | warn | firing | leaving
+        warnTime: 60,      // 1 second at 60fps
+        cooldown: 0,
+        beamsLeft: 2
+      });
+    }
+
+    // ---- Meteor Showers (Level 4+): sudden diagonal waves of flaming rocks ----
+    function spawnMeteorWave() {
+      const dir = Math.random() < 0.5 ? -1 : 1;      // diagonal direction
+      const n = 6 + Math.floor(Math.random() * 5);
+      const speed = (3.2 + Math.random() * 1.5) * enemySpeedMult();
+      for (let i = 0; i < n; i++) {
+        meteors.push({
+          x: dir === 1 ? 60 + i * ((W - 120) / n) + Math.random() * 30 : W - 60 - i * ((W - 120) / n) + Math.random() * 30,
+          y: -30 - i * (30 + Math.random() * 40),
+          r: 6 + Math.random() * 6,
+          vx: dir * speed * (0.5 + Math.random() * 0.3),
+          vy: speed,
+          trail: 0
+        });
+      }
     }
 
     function spawnPowerup() {
@@ -542,7 +600,10 @@
       player.x = W / 2; player.hp = 100; player.invuln = 0;
       player.speed = hasUpgradedShip ? 9 : 6; // upgraded ship: +50% speed
       bullets = []; enemyBullets = []; asteroids = []; ufos = []; powerups = []; particles = [];
+      drones = []; turrets = []; meteors = [];
       shootCd = 0; asteroidTimer = 0; ufoTimer = 200; powerupTimer = 400;
+      droneTimer = 480; turretTimer = 900; meteorTimer = 1200;
+      lastSpawnX = W / 2;
       tripleShotTime = 0;
       wave = 0;
       level = 1;
@@ -613,6 +674,23 @@
         spawnUfo();
         ufoTimer = Math.max(120, (480 - score / 8) / spawnRateMult());
       }
+      // new-hazard spawn timers (progressive by level)
+      droneTimer -= dt / 16.67;
+      if (droneTimer <= 0 && level >= 2) {
+        spawnDrone();
+        if (Math.random() < 0.4) spawnDrone(); // sometimes a pair
+        droneTimer = Math.max(90, (420 - level * 30) / spawnRateMult());
+      }
+      turretTimer -= dt / 16.67;
+      if (turretTimer <= 0 && level >= 3) {
+        spawnTurret();
+        turretTimer = Math.max(200, (700 - level * 40) / spawnRateMult());
+      }
+      meteorTimer -= dt / 16.67;
+      if (meteorTimer <= 0 && level >= 4) {
+        spawnMeteorWave();
+        meteorTimer = Math.max(320, (900 - level * 50) / spawnRateMult());
+      }
       powerupTimer -= dt / 16.67;
       if (powerupTimer <= 0) {
         spawnPowerup();
@@ -631,9 +709,10 @@
         b.y += b.vy * (dt / 16.67);
         if (b.y > H + 20) { enemyBullets.splice(i, 1); continue; }
         // hit player
-        if (Math.hypot(b.x - player.x, b.y - player.y) < 20) {
+        const hitR = b.beam ? 34 : 20;
+        if (Math.hypot(b.x - player.x, b.y - player.y) < hitR) {
           enemyBullets.splice(i, 1);
-          damagePlayer(10);
+          damagePlayer(b.beam ? 20 : 10);
         }
       }
 
@@ -704,6 +783,122 @@
           damagePlayer(20);
           spawnParticles(u.x, u.y, '#7fd0ff', 24);
           ufos.splice(i, 1);
+        }
+      }
+
+      // kamikaze drones (Level 2+)
+      for (let i = drones.length - 1; i >= 0; i--) {
+        const d = drones[i];
+        // home in on the player's X position
+        const steer = Math.max(-0.35, Math.min(0.35, (player.x - d.x) * 0.02));
+        d.vx = d.vx * 0.9 + steer * enemySpeedMult() * 4;
+        d.x += d.vx * (dt / 16.67);
+        d.y += d.vy * (dt / 16.67);
+        if (d.y > H + 30) { drones.splice(i, 1); continue; }
+        // shot by player
+        let dead = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.hypot(b.x - d.x, b.y - d.y) < 20) { bullets.splice(j, 1); dead = true; break; }
+        }
+        if (dead) {
+          spawnParticles(d.x, d.y, '#ff4040', 18);
+          sfx('explosion');
+          addScore(15);
+          addCoins(15);
+          drones.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(d.x - player.x, d.y - player.y) < 24) {
+          damagePlayer(20);
+          spawnParticles(d.x, d.y, '#ff4040', 22);
+          drones.splice(i, 1);
+        }
+      }
+
+      // laser turrets (Level 3+)
+      for (let i = turrets.length - 1; i >= 0; i--) {
+        const t = turrets[i];
+        const step = dt / 16.67;
+        if (t.phase === 'entering') {
+          t.y += t.vy * step;
+          if (t.y >= t.targetY) { t.phase = 'warn'; t.warnTime = 60; }
+        } else if (t.phase === 'warn') {
+          t.warnTime -= step;
+          if (t.warnTime <= 0) {
+            // fire fast vertical laser beam
+            enemyBullets.push({ x: t.x, y: t.y + 26, vy: 9 * enemySpeedMult(), beam: true });
+            sfx('shoot');
+            t.beamsLeft--;
+            t.phase = t.beamsLeft > 0 ? 'cooldown' : 'leaving';
+            t.cooldown = 130;
+          }
+        } else if (t.phase === 'cooldown') {
+          t.cooldown -= step;
+          if (t.cooldown <= 0) { t.phase = 'warn'; t.warnTime = 60; }
+        } else if (t.phase === 'leaving') {
+          t.y -= 3 * step;
+          if (t.y < -60) { turrets.splice(i, 1); continue; }
+        }
+        // shot by player (armored: 3 hits)
+        let dead = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.abs(b.x - t.x) < t.w / 2 + 4 && Math.abs(b.y - t.y) < t.h / 2 + 4) {
+            bullets.splice(j, 1);
+            t.hp--;
+            spawnParticles(b.x, b.y, '#c0a8ff', 5);
+            if (t.hp <= 0) dead = true;
+            break;
+          }
+        }
+        if (dead) {
+          spawnParticles(t.x, t.y, '#8a7bff', 28);
+          spawnParticles(t.x, t.y, '#ffd34d', 14);
+          sfx('explosion');
+          addScore(40);
+          addCoins(40);
+          turrets.splice(i, 1);
+          continue;
+        }
+        if (t.phase !== 'leaving' && Math.abs(t.x - player.x) < t.w / 2 + 16 && Math.abs(t.y - player.y) < t.h / 2 + 16) {
+          damagePlayer(25);
+          spawnParticles(t.x, t.y, '#8a7bff', 24);
+          turrets.splice(i, 1);
+        }
+      }
+
+      // meteors (Level 4+)
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.x += m.vx * (dt / 16.67);
+        m.y += m.vy * (dt / 16.67);
+        // flame trail
+        if (Math.random() < 0.5) {
+          particles.push({
+            x: m.x - m.vx * 2, y: m.y - m.vy * 2,
+            vx: (Math.random() - 0.5) * 1.5, vy: -m.vy * 0.15,
+            life: 0.5, color: Math.random() < 0.5 ? '#ff8a3d' : '#ffd34d', size: 2 + Math.random() * 3
+          });
+        }
+        if (m.y > H + 30 || m.x < -40 || m.x > W + 40) { meteors.splice(i, 1); continue; }
+        let dead = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.hypot(b.x - m.x, b.y - m.y) < m.r + 4) { bullets.splice(j, 1); dead = true; break; }
+        }
+        if (dead) {
+          spawnParticles(m.x, m.y, '#ff8a3d', 12);
+          sfx('explosion');
+          addScore(5);
+          addCoins(5);
+          meteors.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(m.x - player.x, m.y - player.y) < m.r + 16) {
+          damagePlayer(15);
+          spawnParticles(m.x, m.y, '#ff8a3d', 14);
+          meteors.splice(i, 1);
         }
       }
 
@@ -856,6 +1051,93 @@
       ctx.restore();
     }
 
+    function drawDrone(d) {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      // engine glow
+      const g = 0.5 + 0.5 * Math.sin(lastTime / 40);
+      const rg = ctx.createRadialGradient(0, 10, 1, 0, 10, 14);
+      rg.addColorStop(0, `rgba(255,80,0,${0.9 * g})`);
+      rg.addColorStop(1, 'rgba(255,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(0, 10, 14, 0, Math.PI * 2); ctx.fill();
+      // red triangle hull
+      ctx.beginPath();
+      ctx.moveTo(0, -15);
+      ctx.lineTo(-13, 14);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(13, 14);
+      ctx.closePath();
+      const hull = ctx.createLinearGradient(0, -15, 0, 14);
+      hull.addColorStop(0, '#ff6a6a');
+      hull.addColorStop(1, '#7a0000');
+      ctx.fillStyle = hull; ctx.fill();
+      ctx.shadowColor = '#ff2020'; ctx.shadowBlur = 8;
+      ctx.strokeStyle = '#ff4040'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.shadowBlur = 0;
+      // red eye cockpit
+      ctx.beginPath(); ctx.arc(0, -2, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff0000'; ctx.fill();
+      ctx.restore();
+    }
+
+    function drawTurret(t) {
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      // warning beam (semi-transparent preview line)
+      if (t.phase === 'warn') {
+        const alpha = 0.25 + 0.25 * Math.sin(lastTime / 8);
+        ctx.strokeStyle = `rgba(255,80,80,${alpha})`;
+        ctx.lineWidth = 10;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(0, 20); ctx.lineTo(0, H - t.y + 40); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+      }
+      // hull — armored trapezoidal body
+      ctx.beginPath();
+      ctx.moveTo(-20, -20); ctx.lineTo(20, -20);
+      ctx.lineTo(27, 20); ctx.lineTo(-27, 20); ctx.closePath();
+      const hull = ctx.createLinearGradient(0, -20, 0, 20);
+      hull.addColorStop(0, '#7a7aaa');
+      hull.addColorStop(1, '#2a2a4a');
+      ctx.fillStyle = hull; ctx.fill();
+      ctx.strokeStyle = '#c0c0ff'; ctx.lineWidth = 1.8; ctx.stroke();
+      // HP pips
+      for (let i = 0; i < t.hp; i++) {
+        ctx.fillStyle = '#7fff4d';
+        ctx.fillRect(-9 + i * 9, -28, 7, 4);
+      }
+      // cannon barrel
+      ctx.fillStyle = '#8a8aaa';
+      ctx.fillRect(-4, 14, 8, 20);
+      ctx.strokeStyle = '#c0c0ff'; ctx.lineWidth = 1; ctx.strokeRect(-4, 14, 8, 20);
+      ctx.restore();
+    }
+
+    function drawMeteor(m) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      // rotate based on direction
+      ctx.rotate(Math.atan2(m.vy, m.vx) + Math.PI / 2);
+      ctx.beginPath();
+      const ang = (Math.abs(m.x + m.y) % 7);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const rr = m.r * (i === ang ? 0.65 : 0.85 + (i % 2) * 0.2);
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      const mg = ctx.createRadialGradient(0, 0, 0, 0, 0, m.r);
+      mg.addColorStop(0, '#ffe0a0');
+      mg.addColorStop(0.5, '#ff7020');
+      mg.addColorStop(1, '#7a3010');
+      ctx.fillStyle = mg; ctx.fill();
+      ctx.strokeStyle = '#ff4000'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.restore();
+    }
+
     function drawAsteroid(a) {
       ctx.save();
       ctx.translate(a.x, a.y);
@@ -939,14 +1221,28 @@
 
       // enemy bullets
       for (const b of enemyBullets) {
-        ctx.shadowColor = '#ff5ad4'; ctx.shadowBlur = 8;
-        ctx.fillStyle = '#ff7de4';
-        ctx.fillRect(b.x - 2, b.y - 8, 4, 14);
-        ctx.shadowBlur = 0;
+        if (b.beam) {
+          ctx.shadowColor = '#ff2f2f'; ctx.shadowBlur = 16;
+          const bg = ctx.createLinearGradient(b.x, b.y - 20, b.x, b.y + 40);
+          bg.addColorStop(0, 'rgba(255,80,80,0)');
+          bg.addColorStop(0.5, '#ff4d4d');
+          bg.addColorStop(1, '#ffffff');
+          ctx.fillStyle = bg;
+          ctx.fillRect(b.x - 5, b.y - 20, 10, 60);
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.shadowColor = '#ff5ad4'; ctx.shadowBlur = 8;
+          ctx.fillStyle = '#ff7de4';
+          ctx.fillRect(b.x - 2, b.y - 8, 4, 14);
+          ctx.shadowBlur = 0;
+        }
       }
 
       for (const a of asteroids) drawAsteroid(a);
       for (const u of ufos) drawUfo(u);
+      for (const m of meteors) drawMeteor(m);
+      for (const d of drones) drawDrone(d);
+      for (const t of turrets) drawTurret(t);
       drawPlayer();
 
       // particles
