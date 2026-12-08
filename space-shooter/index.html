@@ -338,7 +338,7 @@
       <button class="shop-close" id="earthClose">המשך בחלל (שלב 20)</button>
     </div>
   </div>
-  <div class="atmo-warning" id="atmoWarning">⚠ החללית לא שורדת באטמוספירה! קנה מטוס בחנות ⚠</div>
+  <div class="atmo-warning" id="atmoWarning">⚠ חלליות לא שורדות באטמוספירה של כדור הארץ! ⚠</div>
 
   <script>
   (() => {
@@ -584,10 +584,12 @@
     let drones = [], turrets = [], meteors = [];
     let aliens = [], alienBombs = [], superBombs = [], shockwaves = [];
     let boss = null;
+    let pigeons = [], enemyPlanes = [];
     let stars = [];
     let shootCd = 0, asteroidTimer = 0, ufoTimer = 0, powerupTimer = 0;
     let droneTimer = 0, turretTimer = 0, meteorTimer = 0;
     let alienTimer = 0;
+    let pigeonTimer = 0, planeTimer = 0;
     let lastSpawnX = W / 2;
     let tripleShotTime = 0;
     let wave = 0, lastTime = 0;
@@ -600,19 +602,23 @@
 
     function setLevel(n) {
       if (n === level) return;
-      // Earth atmosphere survival check (Levels 21+)
+      // Earth atmosphere survival check (Levels 21+): instant destruction
       if (n >= 21 && !hasFighterJet) {
         level = n;
         levelEl.textContent = level;
+        atmoWarning.textContent = '⚠ חלליות לא שורדות באטמוספירה של כדור הארץ! ⚠';
         atmoWarning.classList.add('show');
         sfx('explosion');
         spawnParticles(player.x, player.y, '#ff4040', 40);
-        state = 'paused'; // freeze the scene while the warning shows
-        setTimeout(() => {
-          atmoWarning.classList.remove('show');
-          gameOver();
-        }, 2200);
+        spawnParticles(player.x, player.y, '#7fd0ff', 30);
+        gameOver(); // instant — the ship does not survive the atmosphere
+        setTimeout(() => atmoWarning.classList.remove('show'), 2600);
         return;
+      }
+      // entering Earth: clear all space entities
+      if (n >= 21 && level < 21) {
+        asteroids = []; ufos = []; drones = []; turrets = []; meteors = [];
+        aliens = []; alienBombs = []; superBombs = []; boss = null;
       }
       level = n;
       levelEl.textContent = level;
@@ -627,8 +633,8 @@
         localStorage.setItem('spaceMaxLevel', String(maxLevelReached));
         refreshLevelSelectors(); // new level unlocked in the selector
       }
-      // Boss encounter at the start of every 5th level
-      if (n % 5 === 0 && !boss) spawnBoss();
+      // Boss encounter at the start of every 5th level (space only — no bosses on Earth)
+      if (n % 5 === 0 && !boss && n < 21) spawnBoss();
     }
 
     function checkLevel() {
@@ -657,8 +663,15 @@
     let clouds = [];
     function initClouds() {
       clouds = [];
-      for (let i = 0; i < 9; i++) {
-        clouds.push({ x: Math.random() * W, y: 20 + Math.random() * (H - 140), s: 0.6 + Math.random() * 1.1, v: 0.3 + Math.random() * 0.7 });
+      for (let i = 0; i < 22; i++) {
+        const back = i % 2 === 0;
+        clouds.push({
+          x: Math.random() * (W + 260) - 130,
+          y: 15 + Math.random() * (H - 60),
+          s: back ? 0.9 + Math.random() * 1.3 : 0.5 + Math.random() * 0.7,
+          v: (back ? 0.25 : 0.6) + Math.random() * (back ? 0.5 : 0.9),
+          o: back ? 0.75 : 0.95 // back layer slightly hazy, front layer bright
+        });
       }
     }
     initClouds();
@@ -697,6 +710,43 @@
       addCoins(500);
       addScore(1000); // may also advance the level
       boss = null;
+    }
+
+    // ---- Pigeons (Level 21+): flocks of pigeon variants ----
+    function spawnPigeonFlock() {
+      const variant = Math.random(); // <0.5 regular, <0.8 fast-diver, else armored
+      const flockSize = variant >= 0.8 ? 1 + Math.floor(Math.random() * 2) : 4 + Math.floor(Math.random() * 5);
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const baseY = 60 + Math.random() * 160;
+      const spd = enemySpeedMult();
+      for (let i = 0; i < flockSize; i++) {
+        const v = variant >= 0.8 ? 'armored' : (variant < 0.8 && variant >= 0.5) ? 'fast' : (Math.random() < 0.25 ? 'fast' : 'regular');
+        pigeons.push({
+          x: dir === 1 ? -40 - i * 55 : W + 40 + i * 55,
+          y: baseY + (i % 2 === 0 ? 0 : 28) + Math.random() * 20,
+          vx: dir * (v === 'fast' ? (3 + Math.random()) : v === 'armored' ? (0.9 + Math.random() * 0.4) : (1.2 + Math.random() * 0.6)) * spd,
+          vy: 0,
+          variant: v,
+          hp: v === 'armored' ? 3 : 1,
+          t: Math.random() * 100,
+          dir,
+          diving: false,
+          diveTarget: 0
+        });
+      }
+    }
+
+    // ---- Enemy Planes (Level 21+): rival fighter jets that shoot at the player ----
+    function spawnEnemyPlane() {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      enemyPlanes.push({
+        x: dir === 1 ? -60 : W + 60,
+        y: 80 + Math.random() * 160,
+        vx: dir * (2 + Math.random() * 1.5) * enemySpeedMult(),
+        dir,
+        shootCd: 60 + Math.random() * 60,
+        t: 0
+      });
     }
 
     function spawnAsteroid() {
@@ -855,9 +905,11 @@
       drones = []; turrets = []; meteors = [];
       aliens = []; alienBombs = []; superBombs = []; shockwaves = [];
       boss = null;
+      pigeons = []; enemyPlanes = [];
       shootCd = 0; asteroidTimer = 0; ufoTimer = 200; powerupTimer = 400;
       droneTimer = 480; turretTimer = 900; meteorTimer = 1200;
       alienTimer = 600;
+      pigeonTimer = 300; planeTimer = 500;
       earthPromptLevel = 0;
       lastSpawnX = W / 2;
       tripleShotTime = 0;
@@ -876,7 +928,7 @@
           levelEl.textContent = level;
           score = (startLevel - 1) * 500;
           scoreEl.textContent = score;
-          if (level % 5 === 0) spawnBoss(); // entering a boss level means the boss is waiting
+          if (level % 5 === 0 && level < 21) spawnBoss(); // boss levels only in space
         }
       }
     }
@@ -898,7 +950,7 @@
       if (level >= 21) {
         for (const cl of clouds) {
           cl.x -= cl.v * (dt / 16.67);
-          if (cl.x < -140) { cl.x = W + 60; cl.y = 20 + Math.random() * (H - 140); }
+          if (cl.x < -160) { cl.x = W + 80; cl.y = 15 + Math.random() * (H - 60); }
         }
       } else {
         for (const st of stars) {
@@ -938,39 +990,50 @@
 
       // spawn timers
       asteroidTimer -= dt / 16.67;
-      if (asteroidTimer <= 0 && !boss) {
+      if (asteroidTimer <= 0 && !boss && level < 21) {
         spawnAsteroid();
         if (Math.random() < Math.min(0.25 * diff * spawnRateMult(), 0.85)) spawnAsteroid();
         asteroidTimer = Math.max(20, (90 - wave * 4 - score / 50) / spawnRateMult());
       }
       ufoTimer -= dt / 16.67;
-      if (ufoTimer <= 0 && !boss) {
+      if (ufoTimer <= 0 && !boss && level < 21) {
         spawnUfo();
         ufoTimer = Math.max(120, (480 - score / 8) / spawnRateMult());
       }
       // new-hazard spawn timers (progressive by level)
       droneTimer -= dt / 16.67;
-      if (droneTimer <= 0 && level >= 2 && !boss) {
+      if (droneTimer <= 0 && level >= 2 && !boss && level < 21) {
         spawnDrone();
         if (Math.random() < 0.4) spawnDrone(); // sometimes a pair
         droneTimer = Math.max(90, (420 - level * 30) / spawnRateMult());
       }
       turretTimer -= dt / 16.67;
-      if (turretTimer <= 0 && level >= 3 && !boss) {
+      if (turretTimer <= 0 && level >= 3 && !boss && level < 21) {
         spawnTurret();
         turretTimer = Math.max(200, (700 - level * 40) / spawnRateMult());
       }
       meteorTimer -= dt / 16.67;
-      if (meteorTimer <= 0 && level >= 4 && !boss) {
+      if (meteorTimer <= 0 && level >= 4 && !boss && level < 21) {
         spawnMeteorWave();
         meteorTimer = Math.max(320, (900 - level * 50) / spawnRateMult());
       }
       // star-aliens (Level 3+)
       alienTimer -= dt / 16.67;
-      if (alienTimer <= 0 && level >= 3 && !boss) {
+      if (alienTimer <= 0 && level >= 3 && !boss && level < 21) {
         spawnAlien();
         if (Math.random() < 0.3) spawnAlien();
         alienTimer = Math.max(160, (520 - level * 25) / spawnRateMult());
+      }
+      // Earth enemies (Levels 21+): pigeons & rival planes
+      pigeonTimer -= dt / 16.67;
+      if (pigeonTimer <= 0 && level >= 21) {
+        spawnPigeonFlock();
+        pigeonTimer = Math.max(140, (420 - (level - 20) * 20) / spawnRateMult());
+      }
+      planeTimer -= dt / 16.67;
+      if (planeTimer <= 0 && level >= 21) {
+        spawnEnemyPlane();
+        planeTimer = Math.max(180, (520 - (level - 20) * 25) / spawnRateMult());
       }
       powerupTimer -= dt / 16.67;
       if (powerupTimer <= 0) {
@@ -988,7 +1051,8 @@
       for (let i = enemyBullets.length - 1; i >= 0; i--) {
         const b = enemyBullets[i];
         b.y += b.vy * (dt / 16.67);
-        if (b.y > H + 20) { enemyBullets.splice(i, 1); continue; }
+        if (b.vx) b.x += b.vx * (dt / 16.67);
+        if (b.y > H + 20 || b.x < -20 || b.x > W + 20) { enemyBullets.splice(i, 1); continue; }
         // hit player
         const hitR = b.beam ? 34 : 20;
         if (Math.hypot(b.x - player.x, b.y - player.y) < hitR) {
@@ -1322,6 +1386,95 @@
         if (sw.alpha <= 0 || sw.r > sw.maxR) shockwaves.splice(i, 1);
       }
 
+      // pigeons (Level 21+)
+      for (let i = pigeons.length - 1; i >= 0; i--) {
+        const p = pigeons[i];
+        const step = dt / 16.67;
+        p.t += step;
+        // fast pigeons dive at the player when overhead
+        if (!p.diving && p.variant === 'fast' && Math.abs(p.x - player.x) < 70 && p.y < player.y - 120) {
+          p.diving = true;
+          p.vx *= 0.4;
+          p.vy = (4 + Math.random()) * enemySpeedMult();
+        }
+        p.x += p.vx * step;
+        p.y += (p.diving ? p.vy : Math.sin(p.t / 14) * 0.6) * step;
+        if (p.x < -90 || p.x > W + 90 || p.y > H + 40) { pigeons.splice(i, 1); continue; }
+        // shot by player
+        const hitR = p.variant === 'armored' ? 24 : 16;
+        let dead = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.hypot(b.x - p.x, b.y - p.y) < hitR) {
+            bullets.splice(j, 1);
+            p.hp--;
+            spawnParticles(p.x, p.y, '#e8e8e8', 4);
+            if (p.hp <= 0) dead = true;
+            break;
+          }
+        }
+        if (dead) {
+          spawnParticles(p.x, p.y, '#c8c8c8', 14);
+          spawnParticles(p.x, p.y, p.variant === 'armored' ? '#8a6a3a' : '#ffffff', 6);
+          sfx('explosion');
+          const v = p.variant === 'armored' ? 30 : p.variant === 'fast' ? 15 : 10;
+          addScore(v);
+          addCoins(v);
+          pigeons.splice(i, 1);
+          continue;
+        }
+        // hit player
+        if (Math.hypot(p.x - player.x, p.y - player.y) < hitR + 14) {
+          damagePlayer(p.variant === 'armored' ? 18 : 12);
+          spawnParticles(p.x, p.y, '#c8c8c8', 16);
+          pigeons.splice(i, 1);
+        }
+      }
+
+      // enemy planes (Level 21+)
+      for (let i = enemyPlanes.length - 1; i >= 0; i--) {
+        const pl = enemyPlanes[i];
+        const step = dt / 16.67;
+        pl.t += step;
+        pl.x += pl.vx * step;
+        pl.y += Math.sin(pl.t / 30) * 0.8 * step;
+        pl.shootCd -= step;
+        if (pl.shootCd <= 0 && pl.x > 20 && pl.x < W - 20) {
+          // aimed bullet toward the player
+          const dx = player.x - pl.x, dy = player.y - pl.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const sp = 4.5 * enemySpeedMult();
+          enemyBullets.push({ x: pl.x, y: pl.y + 16, vx: dx / d * sp, vy: dy / d * sp, fromPlane: true });
+          sfx('shoot');
+          pl.shootCd = 90 + Math.random() * 60;
+        }
+        if (pl.x < -100 || pl.x > W + 100) { enemyPlanes.splice(i, 1); continue; }
+        let dead = false;
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          if (Math.abs(b.x - pl.x) < 26 && Math.abs(b.y - pl.y) < 20) {
+            bullets.splice(j, 1);
+            spawnParticles(b.x, b.y, '#ff6060', 5);
+            dead = true;
+            break;
+          }
+        }
+        if (dead) {
+          spawnParticles(pl.x, pl.y, '#ff4040', 22);
+          spawnParticles(pl.x, pl.y, '#802020', 12);
+          sfx('explosion');
+          addScore(50);
+          addCoins(50);
+          enemyPlanes.splice(i, 1);
+          continue;
+        }
+        if (Math.abs(pl.x - player.x) < 40 && Math.abs(pl.y - player.y) < 26) {
+          damagePlayer(25);
+          spawnParticles(pl.x, pl.y, '#ff4040', 22);
+          enemyPlanes.splice(i, 1);
+        }
+      }
+
       // powerups
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
@@ -1366,33 +1519,40 @@
     }
 
     function drawEarthSky() {
-      // blue sky gradient
+      // rich deep-blue sky gradient
       const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, '#4aa8e8');
-      sky.addColorStop(0.6, '#87ceeb');
-      sky.addColorStop(1, '#c7e8ff');
+      sky.addColorStop(0, '#1555c0');
+      sky.addColorStop(0.35, '#2a7de0');
+      sky.addColorStop(0.7, '#5aa8f0');
+      sky.addColorStop(1, '#a8d8f8');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
-      // sun glow
-      const sun = ctx.createRadialGradient(W - 90, 70, 10, W - 90, 70, 90);
-      sun.addColorStop(0, 'rgba(255,250,200,0.95)');
+      // bright sun with rays
+      const sun = ctx.createRadialGradient(W - 100, 80, 8, W - 100, 80, 130);
+      sun.addColorStop(0, 'rgba(255,255,230,1)');
+      sun.addColorStop(0.25, 'rgba(255,250,200,0.8)');
       sun.addColorStop(1, 'rgba(255,250,200,0)');
       ctx.fillStyle = sun;
-      ctx.beginPath(); ctx.arc(W - 90, 70, 90, 0, Math.PI * 2); ctx.fill();
-      // moving clouds
+      ctx.beginPath(); ctx.arc(W - 100, 80, 130, 0, Math.PI * 2); ctx.fill();
+      // dense moving white clouds (two layers)
       for (const cl of clouds) {
         ctx.save();
         ctx.translate(cl.x, cl.y);
         ctx.scale(cl.s, cl.s);
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillStyle = `rgba(255,255,255,${cl.o})`;
         ctx.beginPath();
         ctx.arc(0, 0, 24, 0, Math.PI * 2);
-        ctx.arc(26, -8, 20, 0, Math.PI * 2);
-        ctx.arc(52, 0, 22, 0, Math.PI * 2);
-        ctx.arc(26, 10, 26, 0, Math.PI * 2);
+        ctx.arc(26, -9, 21, 0, Math.PI * 2);
+        ctx.arc(54, -3, 23, 0, Math.PI * 2);
+        ctx.arc(80, 2, 18, 0, Math.PI * 2);
+        ctx.arc(30, 11, 26, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(210,230,245,0.9)';
-        ctx.beginPath(); ctx.ellipse(26, 16, 40, 12, 0, 0, Math.PI * 2); ctx.fill();
+        // soft underside shading
+        ctx.fillStyle = `rgba(200,225,250,${cl.o * 0.7})`;
+        ctx.beginPath(); ctx.ellipse(40, 18, 52, 13, 0, 0, Math.PI * 2); ctx.fill();
+        // bright top highlight
+        ctx.fillStyle = `rgba(255,255,255,${cl.o})`;
+        ctx.beginPath(); ctx.ellipse(30, -6, 34, 9, 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
     }
@@ -1844,6 +2004,111 @@
       ctx.restore();
     }
 
+    function drawPigeon(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      const flap = Math.sin(p.t / 4);
+      const armored = p.variant === 'armored';
+      const fast = p.variant === 'fast';
+      const scale = armored ? 1.7 : fast ? 0.9 : 1.1;
+      ctx.scale(scale * (p.vx >= 0 ? 1 : -1), scale);
+      // flapping wings
+      const wingColor = armored ? '#6a5a4a' : fast ? '#5a5a6a' : '#9a9aa8';
+      ctx.fillStyle = wingColor;
+      ctx.beginPath();
+      ctx.ellipse(-4, -4, 14, 5, -0.3 + flap * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(4, -4, 14, 5, 0.3 - flap * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      // body
+      const bodyColor = armored ? '#8a7a5a' : fast ? '#707080' : '#b0b0be';
+      ctx.fillStyle = bodyColor;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // head
+      ctx.beginPath();
+      ctx.arc(10, -5, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      // beak
+      ctx.fillStyle = '#e8a020';
+      ctx.beginPath();
+      ctx.moveTo(14, -5); ctx.lineTo(19, -4); ctx.lineTo(14, -3); ctx.closePath();
+      ctx.fill();
+      // eye
+      ctx.fillStyle = '#000';
+      ctx.beginPath(); ctx.arc(11.5, -6, 1.2, 0, Math.PI * 2); ctx.fill();
+      // tail
+      ctx.fillStyle = wingColor;
+      ctx.beginPath();
+      ctx.moveTo(-9, 0); ctx.lineTo(-18, -4); ctx.lineTo(-16, 4); ctx.closePath();
+      ctx.fill();
+      // armored: steel helmet + plates
+      if (armored) {
+        ctx.fillStyle = '#7a8a9a';
+        ctx.beginPath(); ctx.arc(10, -6, 6, Math.PI, 0); ctx.fill();
+        ctx.strokeStyle = '#4a5a6a'; ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#8a9aaa';
+        ctx.fillRect(-6, -2, 12, 5);
+        ctx.strokeStyle = '#4a5a6a'; ctx.strokeRect(-6, -2, 12, 5);
+        // hp pips
+        for (let k = 0; k < p.hp; k++) {
+          ctx.fillStyle = '#ffd34d';
+          ctx.fillRect(-6 + k * 5, -10, 4, 2.5);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawEnemyPlane(pl) {
+      ctx.save();
+      ctx.translate(pl.x, pl.y);
+      ctx.scale(pl.dir >= 0 ? 1 : -1, 1);
+      // engine trail
+      const g = 0.5 + 0.5 * Math.sin(lastTime / 50);
+      const tg = ctx.createRadialGradient(-26, 0, 1, -26, 0, 14);
+      tg.addColorStop(0, `rgba(255,120,80,${0.8 * g})`);
+      tg.addColorStop(1, 'rgba(255,40,0,0)');
+      ctx.fillStyle = tg;
+      ctx.beginPath(); ctx.arc(-26, 0, 14, 0, Math.PI * 2); ctx.fill();
+      // fuselage
+      ctx.beginPath();
+      ctx.moveTo(24, 0);
+      ctx.lineTo(6, -7);
+      ctx.lineTo(-20, -6);
+      ctx.lineTo(-24, 0);
+      ctx.lineTo(-20, 6);
+      ctx.lineTo(6, 7);
+      ctx.closePath();
+      const hull = ctx.createLinearGradient(0, -8, 0, 8);
+      hull.addColorStop(0, '#c04040');
+      hull.addColorStop(0.5, '#7a1818');
+      hull.addColorStop(1, '#401010');
+      ctx.fillStyle = hull; ctx.fill();
+      ctx.strokeStyle = '#ff6060'; ctx.lineWidth = 1.3; ctx.stroke();
+      // wings
+      ctx.beginPath();
+      ctx.moveTo(-2, -4); ctx.lineTo(-12, -20); ctx.lineTo(-4, -18); ctx.lineTo(6, -5); ctx.closePath();
+      ctx.moveTo(-2, 4); ctx.lineTo(-12, 20); ctx.lineTo(-4, 18); ctx.lineTo(6, 5); ctx.closePath();
+      ctx.fillStyle = '#8a2020'; ctx.fill();
+      ctx.strokeStyle = '#ff6060'; ctx.lineWidth = 1; ctx.stroke();
+      // tail fin
+      ctx.beginPath();
+      ctx.moveTo(-20, 0); ctx.lineTo(-28, -12); ctx.lineTo(-20, -4); ctx.closePath();
+      ctx.fillStyle = '#c04040'; ctx.fill();
+      // cockpit
+      ctx.beginPath();
+      ctx.ellipse(12, -1, 6, 3.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#202030'; ctx.fill();
+      ctx.strokeStyle = '#8080a0'; ctx.lineWidth = 1; ctx.stroke();
+      // roundel (skull dot)
+      ctx.fillStyle = '#ffd0d0';
+      ctx.beginPath(); ctx.arc(-6, 0, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
     function drawAsteroid(a) {
       ctx.save();
       ctx.translate(a.x, a.y);
@@ -1937,8 +2202,8 @@
           ctx.fillRect(b.x - 5, b.y - 20, 10, 60);
           ctx.shadowBlur = 0;
         } else {
-          ctx.shadowColor = '#ff5ad4'; ctx.shadowBlur = 8;
-          ctx.fillStyle = '#ff7de4';
+          ctx.shadowColor = b.fromPlane ? '#ff3030' : '#ff5ad4'; ctx.shadowBlur = 8;
+          ctx.fillStyle = b.fromPlane ? '#ff7070' : '#ff7de4';
           ctx.fillRect(b.x - 2, b.y - 8, 4, 14);
           ctx.shadowBlur = 0;
         }
@@ -1951,6 +2216,8 @@
       for (const t of turrets) drawTurret(t);
       for (const a of aliens) drawAlien(a);
       if (boss) drawBoss(boss);
+      for (const p of pigeons) drawPigeon(p);
+      for (const pl of enemyPlanes) drawEnemyPlane(pl);
       drawPlayer();
 
       // alien bombs & super bombs
