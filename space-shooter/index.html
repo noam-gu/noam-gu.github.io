@@ -606,7 +606,7 @@
       if (n >= 21 && !hasFighterJet) {
         level = n;
         levelEl.textContent = level;
-        atmoWarning.textContent = '⚠ חלליות לא שורדות באטמוספירה של כדור הארץ! ⚠';
+        atmoWarning.textContent = '⚠ חללית לא יכולה לשרוד בכדור הארץ! הצטייד במטוס קרב ⚠';
         atmoWarning.classList.add('show');
         sfx('explosion');
         spawnParticles(player.x, player.y, '#ff4040', 40);
@@ -712,26 +712,24 @@
       boss = null;
     }
 
-    // ---- Pigeons (Level 21+): flocks of pigeon variants ----
+    // ---- Pigeons (Level 21+): spawn at the top and dive down toward the player ----
     function spawnPigeonFlock() {
       const variant = Math.random(); // <0.5 regular, <0.8 fast-diver, else armored
       const flockSize = variant >= 0.8 ? 1 + Math.floor(Math.random() * 2) : 4 + Math.floor(Math.random() * 5);
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const baseY = 60 + Math.random() * 160;
       const spd = enemySpeedMult();
+      const baseX = 60 + Math.random() * (W - 120);
       for (let i = 0; i < flockSize; i++) {
         const v = variant >= 0.8 ? 'armored' : (variant < 0.8 && variant >= 0.5) ? 'fast' : (Math.random() < 0.25 ? 'fast' : 'regular');
         pigeons.push({
-          x: dir === 1 ? -40 - i * 55 : W + 40 + i * 55,
-          y: baseY + (i % 2 === 0 ? 0 : 28) + Math.random() * 20,
-          vx: dir * (v === 'fast' ? (3 + Math.random()) : v === 'armored' ? (0.9 + Math.random() * 0.4) : (1.2 + Math.random() * 0.6)) * spd,
-          vy: 0,
+          x: Math.max(20, Math.min(W - 20, baseX + (i - flockSize / 2) * 34 + (Math.random() - 0.5) * 20)),
+          y: -40 - i * 26 - Math.random() * 60,
+          vy: (v === 'fast' ? (3.4 + Math.random() * 1.2) : v === 'armored' ? (1.1 + Math.random() * 0.4) : (1.9 + Math.random() * 0.7)) * spd,
+          vx: 0,
           variant: v,
           hp: v === 'armored' ? 3 : 1,
           t: Math.random() * 100,
-          dir,
-          diving: false,
-          diveTarget: 0
+          diving: true,
+          homing: v === 'fast' ? 0.05 : v === 'armored' ? 0.012 : 0.028
         });
       }
     }
@@ -961,6 +959,19 @@
 
       if (state !== 'playing') {
         updateParticles(dt);
+        return;
+      }
+
+      // Strict Earth survival enforcement (Levels 21+): no fighter jet = instant death
+      if (level >= 21 && !hasFighterJet) {
+        player.hp = 0;
+        updateHp();
+        atmoWarning.textContent = '⚠ חללית לא יכולה לשרוד בכדור הארץ! הצטייד במטוס קרב ⚠';
+        atmoWarning.classList.add('show');
+        sfx('explosion');
+        spawnParticles(player.x, player.y, '#ff4040', 40);
+        gameOver();
+        setTimeout(() => atmoWarning.classList.remove('show'), 2600);
         return;
       }
 
@@ -1386,20 +1397,16 @@
         if (sw.alpha <= 0 || sw.r > sw.maxR) shockwaves.splice(i, 1);
       }
 
-      // pigeons (Level 21+)
+      // pigeons (Level 21+): spawn at top, dive down and home in on the player
       for (let i = pigeons.length - 1; i >= 0; i--) {
         const p = pigeons[i];
         const step = dt / 16.67;
         p.t += step;
-        // fast pigeons dive at the player when overhead
-        if (!p.diving && p.variant === 'fast' && Math.abs(p.x - player.x) < 70 && p.y < player.y - 120) {
-          p.diving = true;
-          p.vx *= 0.4;
-          p.vy = (4 + Math.random()) * enemySpeedMult();
-        }
+        // homing: steer horizontally toward the player while diving down
+        p.vx = p.vx * 0.92 + Math.max(-2.6, Math.min(2.6, (player.x - p.x) * p.homing));
         p.x += p.vx * step;
-        p.y += (p.diving ? p.vy : Math.sin(p.t / 14) * 0.6) * step;
-        if (p.x < -90 || p.x > W + 90 || p.y > H + 40) { pigeons.splice(i, 1); continue; }
+        p.y += p.vy * step + Math.sin(p.t / 14) * 0.4 * step;
+        if (p.y > H + 40) { pigeons.splice(i, 1); continue; }
         // shot by player
         const hitR = p.variant === 'armored' ? 24 : 16;
         let dead = false;
@@ -2007,11 +2014,14 @@
     function drawPigeon(p) {
       ctx.save();
       ctx.translate(p.x, p.y);
+      // rotate so the beak points along the dive trajectory (down/toward the player)
+      const ang = Math.atan2(p.vy, p.vx || 0.01);
+      ctx.rotate(ang); // pigeon graphic faces +x (beak) → align with velocity
       const flap = Math.sin(p.t / 4);
       const armored = p.variant === 'armored';
       const fast = p.variant === 'fast';
       const scale = armored ? 1.7 : fast ? 0.9 : 1.1;
-      ctx.scale(scale * (p.vx >= 0 ? 1 : -1), scale);
+      ctx.scale(scale, scale);
       // flapping wings
       const wingColor = armored ? '#6a5a4a' : fast ? '#5a5a6a' : '#9a9aa8';
       ctx.fillStyle = wingColor;
