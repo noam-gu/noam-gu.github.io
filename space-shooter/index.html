@@ -182,6 +182,26 @@
     }
     .shop-close:hover { background: #28345c; }
     .purchased-badge { color: #25ff9a; font-weight: bold; }
+    .level-select-wrap {
+      display: none;
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      color: #e8f0ff;
+    }
+    .level-select-wrap.visible { display: flex; }
+    .level-select-wrap select {
+      background: #101730;
+      color: #7fd0ff;
+      border: 1px solid #2c3a5e;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 16px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .level-select-wrap select:focus { outline: 1px solid #4aa3ff; }
     .level-banner {
       position: absolute;
       top: 50%;
@@ -228,12 +248,20 @@
       <div class="instructions">
         חצים / A,D — תנועה &nbsp;•&nbsp; רווח — ירי לייזר
       </div>
+      <div class="level-select-wrap" id="levelSelectWrap1">
+        <label for="levelSelect1">בחר שלב להתחלה:</label>
+        <select id="levelSelect1"></select>
+      </div>
       <button class="btn" id="startBtn">שחק עכשיו</button>
     </div>
     <div class="overlay hidden" id="gameOverOverlay">
       <h2>המשחק נגמר 💥</h2>
       <p>הניקוד שלך: <b id="finalScore">0</b></p>
       <p id="newRecord" style="color:#ffd34d; display:none;">שיא חדש! 🏆</p>
+      <div class="level-select-wrap" id="levelSelectWrap2">
+        <label for="levelSelect2">בחר שלב להתחלה:</label>
+        <select id="levelSelect2"></select>
+      </div>
       <button class="btn" id="restartBtn">שחק שוב</button>
     </div>
   </div>
@@ -296,6 +324,10 @@
     const buyCheckpointBtn = document.getElementById('buyCheckpoint');
     const levelEl = document.getElementById('level');
     const levelBanner = document.getElementById('levelBanner');
+    const levelSelectWrap1 = document.getElementById('levelSelectWrap1');
+    const levelSelectWrap2 = document.getElementById('levelSelectWrap2');
+    const levelSelect1 = document.getElementById('levelSelect1');
+    const levelSelect2 = document.getElementById('levelSelect2');
 
     // ---------- Audio (Web Audio API, no external files) ----------
     let audioCtx = null;
@@ -378,8 +410,9 @@
       if (hasCheckpoint) {
         buyCheckpointBtn.disabled = true;
         buyCheckpointBtn.textContent = 'נרכש ✓';
-        buyCheckpointBtn.parentElement.querySelector('.cost').innerHTML = '<span class="purchased-badge">נרכש ✓ (מתחילים משלב ' + maxLevelReached + ')</span>';
+        buyCheckpointBtn.parentElement.querySelector('.cost').innerHTML = '<span class="purchased-badge">נרכש ✓ (בחירת שלב מ-1 עד ' + maxLevelReached + ')</span>';
       }
+      refreshLevelSelectors();
     }
     updateShopUI();
 
@@ -404,6 +437,41 @@
     buyDoubleBtn.addEventListener('click', () => buy('double'));
     buyShipBtn.addEventListener('click', () => buy('ship'));
     buyCheckpointBtn.addEventListener('click', () => buy('checkpoint'));
+
+    // ---------- Level selector (Checkpoint upgrade owned) ----------
+    function selectedStartLevel() {
+      if (!hasCheckpoint || maxLevelReached <= 1) return 1;
+      const v = parseInt(levelSelect1.value || levelSelect2.value || '1', 10);
+      return Math.max(1, Math.min(maxLevelReached, isNaN(v) ? 1 : v));
+    }
+
+    function refreshLevelSelectors() {
+      const show = hasCheckpoint && maxLevelReached > 1;
+      levelSelectWrap1.classList.toggle('visible', show);
+      levelSelectWrap2.classList.toggle('visible', show);
+      if (!show) return;
+      for (const sel of [levelSelect1, levelSelect2]) {
+        sel.innerHTML = '';
+        for (let l = 1; l <= maxLevelReached; l++) {
+          const opt = document.createElement('option');
+          opt.value = l;
+          opt.textContent = 'שלב ' + l;
+          sel.appendChild(opt);
+        }
+      }
+      const saved = Math.max(1, Math.min(maxLevelReached, parseInt(localStorage.getItem('spaceStartLevel') || String(maxLevelReached), 10)));
+      levelSelect1.value = saved;
+      levelSelect2.value = saved;
+    }
+
+    levelSelect1.addEventListener('change', () => {
+      levelSelect2.value = levelSelect1.value;
+      localStorage.setItem('spaceStartLevel', levelSelect1.value);
+    });
+    levelSelect2.addEventListener('change', () => {
+      levelSelect1.value = levelSelect2.value;
+      localStorage.setItem('spaceStartLevel', levelSelect2.value);
+    });
 
     let stateBeforeShop = null;
     function openShop() {
@@ -459,6 +527,7 @@
       if (level > maxLevelReached) {
         maxLevelReached = level;
         localStorage.setItem('spaceMaxLevel', String(maxLevelReached));
+        refreshLevelSelectors(); // new level unlocked in the selector
       }
       // Boss encounter at the start of every 5th level
       if (n % 5 === 0 && !boss) spawnBoss();
@@ -681,13 +750,16 @@
       if (levelBannerTimer) { clearTimeout(levelBannerTimer); levelBannerTimer = null; }
       updateHp();
       powerupStat.style.display = 'none';
-      // Level Checkpoint: owned → start at the highest level reached (with matching base score)
-      if (hasCheckpoint && maxLevelReached > 1) {
-        level = maxLevelReached;
-        levelEl.textContent = level;
-        score = (level - 1) * 500;
-        scoreEl.textContent = score;
-        if (level % 5 === 0) spawnBoss(); // entering a boss level means the boss is waiting
+      // Level Checkpoint: owned → start at the exact level selected (with matching base score)
+      if (hasCheckpoint) {
+        const startLevel = selectedStartLevel();
+        if (startLevel > 1) {
+          level = startLevel;
+          levelEl.textContent = level;
+          score = (startLevel - 1) * 500;
+          scoreEl.textContent = score;
+          if (level % 5 === 0) spawnBoss(); // entering a boss level means the boss is waiting
+        }
       }
     }
 
