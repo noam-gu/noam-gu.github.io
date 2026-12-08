@@ -52,6 +52,7 @@
       border-radius: 10px;
       background: #03030c;
       box-shadow: 0 0 30px rgba(0,229,255,0.25);
+      cursor: none; /* replaced by the in-canvas crosshair */
     }
     .overlay {
       position: absolute;
@@ -203,6 +204,8 @@
     let fireCd = 0, spawnTimer = 0, stepSfxCd = 0;
     let flashGreen = 0, flashRed = 0, shake = 0;
     let lastTime = 0;
+    let mouse = { x: W / 2, y: 120 };          // cursor position (canvas coords)
+    let turretAngle = -Math.PI / 2;            // turret faces the cursor
 
     const player = {
       x: W / 2, y: H / 2 + 60, vx: 0, vy: 0, r: 18,
@@ -254,21 +257,16 @@
       });
     }
 
-    // ---------- Shooting ----------
-    function fire(aimX, aimY) {
-      let ax, ay;
-      if (aimX !== undefined) {
-        ax = aimX - player.x; ay = aimY - player.y;
-      } else if (player.vx !== 0 || player.vy !== 0) {
-        ax = player.vx; ay = player.vy; // fire along movement direction
-      } else {
-        ax = player.facing; ay = -1;    // idle: fire forward-up
-      }
-      const d = Math.hypot(ax, ay) || 1;
+    // ---------- Shooting (always aimed at the mouse cursor) ----------
+    function fire() {
+      const dx = mouse.x - player.x;
+      const dy = mouse.y - player.y;
+      const d = Math.hypot(dx, dy) || 1;
+      // launch from the turret muzzle, along the exact cursor vector
       shots.push({
-        x: player.x + (ax / d) * 22,
-        y: player.y - 6 + (ay / d) * 22,
-        vx: (ax / d) * 9.5, vy: (ay / d) * 9.5,
+        x: player.x + (dx / d) * 26,
+        y: player.y - 10 + (dy / d) * 26,
+        vx: (dx / d) * 9.5, vy: (dy / d) * 9.5,
         life: 75
       });
       sfx('laser');
@@ -365,9 +363,16 @@
       }
       if (enemies.length < 1) spawnEnemy(); // never leave the arena empty
 
-      // shooting (Spacebar; mouse fire handled by pointerdown)
+      // shooting (Spacebar; mouse fire handled by pointerdown) — aimed at cursor
       fireCd -= step;
       if (keys['Space'] && fireCd <= 0) fire();
+
+      // smooth turret rotation toward the cursor
+      const target = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      let diff = target - turretAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      turretAngle += diff * Math.min(1, 0.22 * step);
 
       // plasma bolts
       for (let i = shots.length - 1; i >= 0; i--) {
@@ -510,11 +515,49 @@
       ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(0, -30); ctx.stroke();
       ctx.fillStyle = `rgba(255,80,80,${0.5 + 0.5 * Math.sin(time / 100)})`;
       ctx.beginPath(); ctx.arc(0, -32, 2.5, 0, Math.PI * 2); ctx.fill();
-      // cannon arm (facing side)
+      // rotating turret (faces the mouse cursor)
+      ctx.save();
+      ctx.translate(0, -10);
+      ctx.rotate(turretAngle);
+      // turret base
+      ctx.fillStyle = '#1e5a7a';
+      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 1.5; ctx.stroke();
+      // barrel
       ctx.fillStyle = '#2a7a9a';
-      ctx.fillRect(player.facing >= 0 ? 13 : -19, -6, 6, 4);
-      ctx.fillStyle = '#00e5ff';
-      ctx.fillRect(player.facing >= 0 ? 19 : -19, -5.5, 2, 3);
+      ctx.fillRect(4, -3, 20, 6);
+      ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 1; ctx.strokeRect(4, -3, 20, 6);
+      // muzzle tip glow
+      const mp = 0.4 + 0.6 * Math.abs(Math.sin(time / 180));
+      ctx.fillStyle = `rgba(127,243,255,${mp})`;
+      ctx.fillRect(22, -2, 3, 4);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawCrosshair(time) {
+      if (state !== 'playing') return;
+      ctx.save();
+      ctx.translate(mouse.x, mouse.y);
+      const a = 0.35 + 0.25 * Math.sin(time / 250);
+      ctx.strokeStyle = `rgba(127,243,255,${a})`;
+      ctx.lineWidth = 1.5;
+      // rotating outer ring
+      ctx.save();
+      ctx.rotate(time / 900);
+      ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 0.4); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 13, Math.PI, Math.PI * 1.4); ctx.stroke();
+      ctx.restore();
+      // cross ticks
+      ctx.beginPath();
+      ctx.moveTo(-9, 0); ctx.lineTo(-4, 0);
+      ctx.moveTo(4, 0); ctx.lineTo(9, 0);
+      ctx.moveTo(0, -9); ctx.lineTo(0, -4);
+      ctx.moveTo(0, 4); ctx.lineTo(0, 9);
+      ctx.stroke();
+      // center dot
+      ctx.fillStyle = `rgba(127,243,255,${a + 0.2})`;
+      ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
@@ -595,6 +638,7 @@
       for (const e of enemies) drawEnemy(e, time);
       for (const s of shots) drawShot(s);
       drawPlayer(time);
+      drawCrosshair(time);
 
       // particles
       for (const p of particles) {
@@ -627,25 +671,26 @@
     }
     requestAnimationFrame(loop);
 
-    // touch support: drag to steer
+    // touch support: drag to steer; always track cursor for aiming
     canvas.addEventListener('pointermove', e => {
-      if (state !== 'playing') return;
       const rect = canvas.getBoundingClientRect();
-      const tx = (e.clientX - rect.left) * (W / rect.width);
-      const ty = (e.clientY - rect.top) * (H / rect.height);
-      const dx = tx - player.x, dy = ty - player.y;
+      mouse.x = (e.clientX - rect.left) * (W / rect.width);
+      mouse.y = (e.clientY - rect.top) * (H / rect.height);
+      if (state !== 'playing') return;
+      const dx = mouse.x - player.x, dy = mouse.y - player.y;
       const d = Math.hypot(dx, dy);
       if (d > 10) {
         player.vx += (dx / d) * 0.5;
         player.vy += (dy / d) * 0.5;
-        if (Math.abs(dx) > 5) player.facing = dx > 0 ? 1 : -1;
       }
     });
-    // left-click fires a plasma bolt toward the cursor
+    // left-click fires a plasma bolt exactly toward the cursor
     canvas.addEventListener('pointerdown', e => {
       if (state !== 'playing' || fireCd > 0) return;
       const rect = canvas.getBoundingClientRect();
-      fire((e.clientX - rect.left) * (W / rect.width), (e.clientY - rect.top) * (H / rect.height));
+      mouse.x = (e.clientX - rect.left) * (W / rect.width);
+      mouse.y = (e.clientY - rect.top) * (H / rect.height);
+      fire();
     });
   })();
   </script>
