@@ -126,7 +126,7 @@
       <h2>🤖 מרוץ הרובוטים 🤖</h2>
       <p>ענה נכון על ידי ריצה אל כרית התשובה הנכונה!</p>
       <div class="instructions">
-        חצים / WASD — תנועה &nbsp;•&nbsp; היזהר מהרובוטים האדומים!
+        חצים / WASD — תנועה &nbsp;•&nbsp; רווח / קליק — ירי לייזר פלזמה &nbsp;•&nbsp; היזהר מהרובוטים האדומים!
       </div>
       <button class="btn" id="startBtn">שחק עכשיו</button>
     </div>
@@ -197,6 +197,20 @@
         gain.gain.setValueAtTime(0.04, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
         osc.start(t); osc.stop(t + 0.06);
+      } else if (type === 'laser') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1200, t);
+        osc.frequency.exponentialRampToValueAtTime(280, t + 0.09);
+        gain.gain.setValueAtTime(0.07, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        osc.start(t); osc.stop(t + 0.09);
+      } else if (type === 'zap') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(500, t);
+        osc.frequency.exponentialRampToValueAtTime(1800, t + 0.05);
+        gain.gain.setValueAtTime(0.1, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        osc.start(t); osc.stop(t + 0.15);
       }
     }
 
@@ -235,6 +249,10 @@
     let pads = [], enemies = [];
     let flashGreen = 0, flashRed = 0, shake = 0;
     let lastTime = 0, stepSfxCd = 0;
+    let shots = [];            // plasma laser bolts
+    let fireCd = 0;
+    let pendingEnemies = [];   // respawn countdowns in seconds
+    let lastMouse = { x: W / 2, y: H / 2 - 200 };
 
     const player = {
       x: W / 2, y: H / 2 + 60, vx: 0, vy: 0, r: 18,
@@ -243,10 +261,31 @@
 
     const keys = {};
     window.addEventListener('keydown', e => {
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) e.preventDefault();
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key) || e.code === 'Space') e.preventDefault();
       keys[e.code] = true;
     });
     window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // ---------- Shooting ----------
+    function fire(aimX, aimY) {
+      let ax, ay;
+      if (aimX !== undefined) {
+        ax = aimX - player.x; ay = aimY - player.y;
+      } else if (player.vx !== 0 || player.vy !== 0) {
+        ax = player.vx; ay = player.vy; // fire along movement direction
+      } else {
+        ax = player.facing; ay = -1;    // idle: fire forward-up
+      }
+      const d = Math.hypot(ax, ay) || 1;
+      shots.push({
+        x: player.x + (ax / d) * 22,
+        y: player.y - 6 + (ay / d) * 22,
+        vx: (ax / d) * 9.5, vy: (ay / d) * 9.5,
+        life: 75
+      });
+      sfx('laser');
+      fireCd = 16;
+    }
 
     // ---------- Questions & pads ----------
     function shuffle(arr) {
@@ -347,6 +386,49 @@
       const moving = ax !== 0 || ay !== 0;
       stepSfxCd -= step;
       if (moving && stepSfxCd <= 0) { sfx('step'); stepSfxCd = 14; }
+
+      // shooting (Spacebar; mouse fire handled by pointerdown)
+      fireCd -= step;
+      if (keys['Space'] && fireCd <= 0) fire();
+
+      // plasma bolts (do NOT touch answer pads)
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i];
+        s.x += s.vx * step;
+        s.y += s.vy * step;
+        s.life -= step;
+        // glowing trail
+        particles.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.28, color: '#7ff3ff', size: 3 });
+        if (s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20 || s.life <= 0) {
+          shots.splice(i, 1);
+          continue;
+        }
+        // hit an enemy robot?
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (Math.hypot(s.x - e.x, s.y - e.y) < e.r + 6) {
+            shots.splice(i, 1);
+            // spark explosion
+            spawnBurst(e.x, e.y, '#ffe14d', 14);
+            spawnBurst(e.x, e.y, '#7ff3ff', 10);
+            enemies.splice(j, 1);
+            pendingEnemies.push(3); // respawn after 3 seconds
+            score += 25;
+            scoreEl.textContent = score;
+            sfx('zap');
+            break;
+          }
+        }
+      }
+
+      // enemy respawn countdowns
+      for (let i = pendingEnemies.length - 1; i >= 0; i--) {
+        pendingEnemies[i] -= dt / 1000;
+        if (pendingEnemies[i] <= 0) {
+          pendingEnemies.splice(i, 1);
+          spawnEnemy();
+        }
+      }
 
       // pads
       for (const p of pads) {
@@ -451,6 +533,7 @@
       scoreEl.textContent = '0';
       livesEl.textContent = '❤❤❤';
       enemies = []; particles = [];
+      shots = []; pendingEnemies = []; fireCd = 0;
       player.x = W / 2; player.y = H / 2 + 60;
       player.vx = 0; player.vy = 0; player.invuln = 0;
       flashGreen = 0; flashRed = 0; shake = 0;
@@ -532,6 +615,32 @@
       } else {
         ctx.fillText(p.text, 0, 1);
       }
+      ctx.restore();
+    }
+
+    function drawShot(s) {
+      ctx.save();
+      // glowing blue plasma bolt with trail
+      const tx = s.x - s.vx * 3.2, ty = s.y - s.vy * 3.2;
+      ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 14;
+      const g = ctx.createLinearGradient(tx, ty, s.x, s.y);
+      g.addColorStop(0, 'rgba(0,229,255,0)');
+      g.addColorStop(0.6, 'rgba(127,243,255,0.9)');
+      g.addColorStop(1, '#ffffff');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(s.x, s.y); ctx.stroke();
+      // bright core
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(s.x, s.y); ctx.stroke();
+      // muzzle spark head
+      const hg = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, 10);
+      hg.addColorStop(0, 'rgba(255,255,255,0.9)');
+      hg.addColorStop(1, 'rgba(0,229,255,0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
@@ -636,6 +745,7 @@
 
       for (const p of pads) drawPad(p);
       for (const e of enemies) drawEnemy(e, time);
+      for (const s of shots) drawShot(s);
       drawPlayer(time);
 
       // particles
@@ -675,6 +785,7 @@
       const rect = canvas.getBoundingClientRect();
       const tx = (e.clientX - rect.left) * (W / rect.width);
       const ty = (e.clientY - rect.top) * (H / rect.height);
+      lastMouse.x = tx; lastMouse.y = ty;
       const dx = tx - player.x, dy = ty - player.y;
       const d = Math.hypot(dx, dy);
       if (d > 10) {
@@ -682,6 +793,12 @@
         player.vy += (dy / d) * 0.5;
         if (Math.abs(dx) > 5) player.facing = dx > 0 ? 1 : -1;
       }
+    });
+    // left-click fires a plasma bolt toward the cursor
+    canvas.addEventListener('pointerdown', e => {
+      if (state !== 'playing' || fireCd > 0) return;
+      const rect = canvas.getBoundingClientRect();
+      fire((e.clientX - rect.left) * (W / rect.width), (e.clientY - rect.top) * (H / rect.height));
     });
   })();
   </script>
