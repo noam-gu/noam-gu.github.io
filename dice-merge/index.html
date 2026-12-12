@@ -74,10 +74,11 @@
       box-shadow: inset 0 -3px 0 rgba(0,0,0,0.3), 0 3px 8px var(--shadow);
       transition: transform .15s;
       position: relative; overflow: visible;
+      flex-shrink: 0;
     }
-    .die.pop { animation: pop .22s ease-out; }
+    .die.pop { animation: pop .4s ease-out; }
     @keyframes pop {
-      0%  { transform: scale(1.4); }
+      0%  { transform: scale(1.5); }
       100%{ transform: scale(1); }
     }
     .die[data-v="1"] { background: linear-gradient(135deg,#f7f7f7,#ccc); color:#333; }
@@ -113,15 +114,21 @@
     }
     .tray-piece {
       display: flex;
-      gap: 6px;
+      align-items: center;
+      justify-content: center;
+      width: 130px;
+      height: 70px;
       cursor: grab;
-      transition: transform .15s;
     }
     .tray-piece:active { cursor: grabbing; }
     .tray-piece.selected .die { box-shadow: 0 0 0 3px #60b4ff, 0 3px 8px var(--shadow); }
     .tray-inner {
       display: flex;
+      align-items: center;
+      justify-content: center;
       gap: 6px;
+      width: 60px;
+      height: 60px;
       transition: transform 0.22s cubic-bezier(.4,1.6,.6,1);
       transform-origin: center center;
     }
@@ -131,6 +138,7 @@
       display: flex; align-items: center; justify-content: center;
       font-size: 26px; font-weight: bold;
       box-shadow: inset 0 -3px 0 rgba(0,0,0,0.3), 0 3px 8px var(--shadow);
+      flex-shrink: 0;
     }
     .btn-row { display: flex; gap: 10px; align-items: center; }
     .btn {
@@ -154,31 +162,66 @@
     .overlay.hidden { display: none; }
     .overlay h2 { font-size: 36px; text-shadow: 0 0 20px var(--accent); }
     .overlay p { font-size: 18px; color: #9fd4e8; }
-    /* EXPLOSION */
-    .explosion {
+    /* DRAGGING / FLYING PIECE */
+    .dragging-piece {
+      position: fixed;
+      display: flex;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 1000;
+      transform: translate(-50%, -50%) scale(1.05);
+      filter: drop-shadow(0 10px 15px rgba(0,0,0,0.5));
+      transition: transform 0.1s ease-out;
+    }
+    /* REALISTIC EXPLOSION */
+    .realistic-explosion {
       position: absolute;
       pointer-events: none;
-      border-radius: 50%;
-      background: radial-gradient(circle, #fff 0%, #f5c518 30%, #e94560 70%, transparent 100%);
-      animation: explode .5s ease-out forwards;
+      width: 140px;
+      height: 140px;
+      transform: translate(-50%, -50%);
+      z-index: 100;
+      animation: realisticExplode 0.6s ease-out forwards;
     }
-    @keyframes explode {
-      0%   { transform: scale(0); opacity: 1; }
-      100% { transform: scale(3.5); opacity: 0; }
+    .explosion-core {
+      position: absolute; inset: 20px; border-radius: 50%;
+      background: radial-gradient(circle, #fff 0%, #ffcc00 40%, #ff3300 80%, transparent 100%);
+      animation: corePulse 0.3s ease-out forwards;
+    }
+    .spark {
+      position: absolute; width: 8px; height: 8px; border-radius: 50%;
+      background: #ffeb3b; box-shadow: 0 0 8px #ff9800;
+      animation: sparkFly 0.6s cubic-bezier(0.1, 1, 0.3, 1) forwards;
+      left: 50%; top: 50%;
+    }
+    @keyframes realisticExplode {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); }
+      50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.8); }
+    }
+    @keyframes corePulse {
+      0% { transform: scale(0.2); opacity: 1; }
+      50% { transform: scale(1); opacity: 0.9; }
+      100% { transform: scale(1.4); opacity: 0; }
+    }
+    @keyframes sparkFly {
+      0% { transform: translate(0, 0) scale(1); opacity: 1; }
+      100% { transform: translate(var(--tx), var(--ty)) scale(0.2); opacity: 0; }
     }
     /* SCORE FLOAT */
     .score-float {
       position: absolute;
       pointer-events: none;
-      font-size: 22px; font-weight: bold;
+      font-size: 24px; font-weight: bold;
       color: var(--gold);
-      text-shadow: 0 0 8px #000;
-      animation: floatUp .9s ease-out forwards;
+      text-shadow: 0 0 10px #000;
+      animation: floatUp 1.2s ease-out forwards;
       z-index: 50;
     }
     @keyframes floatUp {
-      0%   { opacity: 1; transform: translateY(0); }
-      100% { opacity: 0; transform: translateY(-60px); }
+      0%   { opacity: 1; transform: translateY(0) scale(1); }
+      50%  { transform: translateY(-30px) scale(1.2); }
+      100% { opacity: 0; transform: translateY(-70px) scale(1); }
     }
     @media (max-width: 440px) {
       .board { grid-template-columns: repeat(5,56px); grid-template-rows: repeat(5,56px); }
@@ -186,6 +229,8 @@
       .die, .tray-die { width: 48px; height: 48px; font-size: 20px; }
       .pip-grid { width: 36px; height: 36px; }
       .pip { width: 8px; height: 8px; }
+      .tray-piece { width: 110px; height: 60px; }
+      .tray-inner { width: 48px; height: 48px; }
     }
   </style>
 </head>
@@ -219,7 +264,6 @@
   (() => {
     'use strict';
 
-    // ── Pip layouts (3×3 grid: 1=pip, 0=empty, cell order: TL,TC,TR,ML,MC,MR,BL,BC,BR) ──
     const PIPS = {
       1: [0,0,0, 0,1,0, 0,0,0],
       2: [1,0,0, 0,0,0, 0,0,1],
@@ -232,16 +276,15 @@
     const COLS = {1:'#333',2:'#fff',3:'#fff',4:'#fff',5:'#fff',6:'#333'};
     const MERGE_THRESHOLD = 3;
 
-    // ── State ──
     const GRID = 5;
-    let board = [];        // board[r][c] = 0 (empty) | 1-6
+    let board = [];
     let score = 0;
     let highScore = parseInt(localStorage.getItem('diceMergeHi') || '0', 10);
-    let piece = null;      // {dice:[{v},...], horiz:bool}
+    let piece = null;
     let selected = false;
-    let hoverR = -1, hoverC = -1;
+    let isDragging = false;
+    let dragElement = null;
 
-    // ── DOM ──
     const boardEl = document.getElementById('board');
     const trayEl  = document.getElementById('trayPiece');
     const scoreEl = document.getElementById('scoreEl');
@@ -252,7 +295,6 @@
 
     hiEl.textContent = highScore;
 
-    // ── Init ──
     function newGame() {
       board = Array.from({length: GRID}, () => Array(GRID).fill(0));
       score = 0;
@@ -263,7 +305,7 @@
     }
 
     function nextPiece() {
-      const double = Math.random() < 0.60;   // 60% chance of 2-die piece
+      const double = Math.random() < 0.60;
       if (double) {
         piece = { dice: [randDie(), randDie()], orient: 0 };
       } else {
@@ -275,7 +317,6 @@
 
     function randDie() { return { v: Math.ceil(Math.random() * 6) }; }
 
-    // ── Render Board ──
     function renderBoard() {
       boardEl.innerHTML = '';
       for (let r = 0; r < GRID; r++) {
@@ -291,291 +332,3 @@
           cell.addEventListener('mouseout',  () => clearHover());
           boardEl.appendChild(cell);
         }
-      }
-    }
-
-    function makeDieEl(v, extra = '') {
-      const d = document.createElement('div');
-      d.className = 'die' + extra;
-      d.setAttribute('data-v', v);
-      const grid = document.createElement('div');
-      grid.className = 'pip-grid';
-      PIPS[v].forEach(on => {
-        const p = document.createElement('div');
-        p.className = 'pip' + (on ? '' : ' empty');
-        p.style.color = COLS[v];
-        grid.appendChild(p);
-      });
-      d.appendChild(grid);
-      return d;
-    }
-
-    // ── Render Tray ──
-    function renderTray(animate = false) {
-      trayEl.innerHTML = '';
-      if (!piece) return;
-      const o = piece.orient;
-      const isHoriz = orientIsHoriz(o);
-      // For orient 2 and 3, dice order is visually reversed
-      const disp = (o === 2 || o === 3) ? [...piece.dice].reverse() : piece.dice;
-
-      const inner = document.createElement('div');
-      inner.className = 'tray-inner';
-      inner.style.flexDirection = isHoriz ? 'row' : 'column';
-      // cumulative rotation in degrees per step (0°,90°,180°,270°)
-      const deg = o * 90;
-      if (animate) {
-        // reset then apply so the transition fires
-        inner.style.transition = 'none';
-        inner.style.transform = `rotate(${((o - 1 + 4) % 4) * 90}deg)`;
-        requestAnimationFrame(() => {
-          inner.style.transition = '';
-          inner.style.transform = `rotate(${deg}deg)`;
-        });
-      } else {
-        inner.style.transform = `rotate(${deg}deg)`;
-      }
-      // Extra wrapper margin so the rotated piece doesn't clip
-      inner.style.margin = isHoriz ? '0 4px' : '4px 0';
-
-      disp.forEach(d => {
-        const el = makeDieEl(d.v, '');
-        el.classList.add('tray-die');
-        inner.appendChild(el);
-      });
-      trayEl.appendChild(inner);
-      trayEl.className = 'tray-piece' + (selected ? ' selected' : '');
-      trayEl.onclick = () => { selected = !selected; renderTray(); clearHover(); };
-    }
-
-    // ── Hover ──
-    function onCellHover(r, c) {
-      hoverR = r; hoverC = c;
-      clearAllHoverClasses();
-      if (!selected || !piece) return;
-      const cells = pieceCells(r, c);
-      const valid = canPlace(cells);
-      cells.forEach(([rr, cc]) => {
-        const el = cellEl(rr, cc);
-        if (el) el.classList.add(valid ? 'hover-valid' : 'hover-invalid');
-      });
-    }
-
-    function clearHover() { hoverR = -1; hoverC = -1; clearAllHoverClasses(); }
-    function clearAllHoverClasses() {
-      boardEl.querySelectorAll('.hover-valid,.hover-invalid').forEach(el => {
-        el.classList.remove('hover-valid', 'hover-invalid');
-      });
-    }
-
-    function cellEl(r, c) {
-      return boardEl.querySelector(`[data-r="${r}"][data-c="${c}"]`);
-    }
-
-    // ── Piece geometry ──
-    // Returns array of [r,c] cells the piece would occupy if its anchor is at (r0,c0)
-    // orient: 0=→ (horiz, d0 left), 1=↓ (vert, d0 top), 2=← (horiz, d0 right), 3=↑ (vert, d0 bottom)
-    function orientIsHoriz(o) { return o === 0 || o === 2; }
-
-    function pieceCells(r0, c0) {
-      if (!piece) return [];
-      if (piece.dice.length === 1) return [[r0, c0]];
-      const o = piece.orient;
-      if (o === 0) return [[r0, c0], [r0, c0 + 1]];      // → d0 left, d1 right
-      if (o === 1) return [[r0, c0], [r0 + 1, c0]];      // ↓ d0 top, d1 bottom
-      if (o === 2) return [[r0, c0 + 1], [r0, c0]];      // ← d0 right, d1 left (flipped)
-      return             [[r0 + 1, c0], [r0, c0]];       // ↑ d0 bottom, d1 top (flipped)
-    }
-
-    function canPlace(cells) {
-      return cells.every(([r, c]) =>
-        r >= 0 && r < GRID && c >= 0 && c < GRID && board[r][c] === 0
-      );
-    }
-
-    // ── Place ──
-    function onCellClick(r, c) {
-      if (!selected || !piece) return;
-      const cells = pieceCells(r, c);
-      if (!canPlace(cells)) return;
-
-      // Place dice
-      cells.forEach(([rr, cc], i) => {
-        board[rr][cc] = piece.dice[i].v;
-      });
-
-      renderBoard();
-
-      // Trigger merges (chain reactions) starting from placed cells
-      let anyMerge = true;
-      let lastCell = cells[cells.length - 1];
-      while (anyMerge) {
-        anyMerge = false;
-        for (let v = 1; v <= 6; v++) {
-          const groups = findGroups(v);
-          for (const g of groups) {
-            if (g.length >= MERGE_THRESHOLD) {
-              merge(g, v);
-              anyMerge = true;
-              lastCell = g[g.length - 1];
-            }
-          }
-        }
-      }
-
-      selected = false;
-      nextPiece();
-      checkGameOver();
-    }
-
-    // ── Merge ──
-    function merge(group, v) {
-      const pts = v * 30;
-      const [tr, tc] = group[group.length - 1];
-
-      if (v === 6) {
-        // Explosion: clear 3×3 area
-        explosion3x3(tr, tc);
-        addScore(500);
-        return;
-      }
-
-      // Clear all cells in group
-      group.forEach(([r, c]) => { board[r][c] = 0; });
-      // Place merged die (v+1) at anchor
-      board[tr][tc] = v + 1;
-      addScore(pts);
-      renderBoard();
-      // pop animation
-      const el = cellEl(tr, tc);
-      if (el && el.firstChild) el.firstChild.classList.add('pop');
-      floatScore(tr, tc, '+' + pts);
-    }
-
-    function explosion3x3(cr, cc) {
-      // clear 3×3 centered on (cr,cc)
-      let cleared = 0;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const r = cr + dr, c = cc + dc;
-          if (r >= 0 && r < GRID && c >= 0 && c < GRID) {
-            board[r][c] = 0;
-            cleared++;
-          }
-        }
-      }
-      renderBoard();
-      addScore(500);
-      floatScore(cr, cc, '💥 +500');
-      // visual explosion
-      const refCell = cellEl(cr, cc);
-      if (refCell) {
-        const exp = document.createElement('div');
-        exp.className = 'explosion';
-        exp.style.width = exp.style.height = '72px';
-        exp.style.left = refCell.offsetLeft + 'px';
-        exp.style.top  = refCell.offsetTop  + 'px';
-        boardWrap.appendChild(exp);
-        setTimeout(() => exp.remove(), 600);
-      }
-    }
-
-    // ── BFS flood-fill to find connected groups of same value ──
-    function findGroups(v) {
-      const visited = Array.from({length: GRID}, () => Array(GRID).fill(false));
-      const groups = [];
-      for (let r = 0; r < GRID; r++) {
-        for (let c = 0; c < GRID; c++) {
-          if (board[r][c] === v && !visited[r][c]) {
-            const group = [];
-            const q = [[r, c]];
-            visited[r][c] = true;
-            while (q.length) {
-              const [cr, cc] = q.shift();
-              group.push([cr, cc]);
-              for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
-                const nr = cr+dr, nc = cc+dc;
-                if (nr>=0&&nr<GRID&&nc>=0&&nc<GRID&&!visited[nr][nc]&&board[nr][nc]===v) {
-                  visited[nr][nc] = true;
-                  q.push([nr, nc]);
-                }
-              }
-            }
-            groups.push(group);
-          }
-        }
-      }
-      return groups;
-    }
-
-    // ── Score ──
-    function addScore(pts) {
-      score += pts;
-      scoreEl.textContent = score;
-      if (score > highScore) {
-        highScore = score;
-        hiEl.textContent = highScore;
-        localStorage.setItem('diceMergeHi', String(highScore));
-      }
-    }
-
-    function floatScore(r, c, text) {
-      const ref = cellEl(r, c);
-      if (!ref) return;
-      const el = document.createElement('div');
-      el.className = 'score-float';
-      el.textContent = text;
-      el.style.left = (ref.offsetLeft + 20) + 'px';
-      el.style.top  = (ref.offsetTop  + 10) + 'px';
-      boardWrap.appendChild(el);
-      el.addEventListener('animationend', () => el.remove());
-    }
-
-    // ── Rotation (4-step clockwise cycle) ──
-    function rotatePiece() {
-      if (!piece || piece.dice.length === 1) return;
-      piece.orient = (piece.orient + 1) % 4;
-      selected = false;
-      renderTray(true); // true = animate
-      clearHover();
-    }
-
-    // ── Game Over ──
-    function checkGameOver() {
-      if (!piece) return;
-      // Check if any placement of current piece is possible
-      const origOrient = piece.orient;
-      const steps = piece.dice.length > 1 ? 4 : 1;
-      for (let step = 0; step < steps; step++) {
-        piece.orient = (origOrient + step) % 4;
-        for (let r = 0; r < GRID; r++) {
-          for (let c = 0; c < GRID; c++) {
-            if (canPlace(pieceCells(r, c))) {
-              piece.orient = origOrient;
-              return;
-            }
-          }
-        }
-      }
-      piece.orient = origOrient;
-      // No valid moves
-      finalSc.textContent = score;
-      overlay.classList.remove('hidden');
-    }
-
-    // ── Keyboard ──
-    document.addEventListener('keydown', e => {
-      if (e.key === 'r' || e.key === 'R') rotatePiece();
-    });
-
-    // ── Buttons ──
-    document.getElementById('rotBtn').addEventListener('click', rotatePiece);
-    document.getElementById('newGame').addEventListener('click', newGame);
-    document.getElementById('restartBtn').addEventListener('click', newGame);
-
-    // ── Start ──
-    newGame();
-  })();
-  </script>
-</body>
-</html>
