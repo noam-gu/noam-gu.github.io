@@ -321,4 +321,284 @@
 
     function nextPiece() {
       const double = Math.random() < 0.60;
-      if (double
+      if (double) {
+        piece = { dice: [randDie(), randDie()], orient: 0 };
+      } else {
+        piece = { dice: [randDie()], orient: 0 };
+      }
+      selected = false;
+      renderTray();
+    }
+
+    function randDie() { return { v: Math.ceil(Math.random() * 6) }; }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      for (let r = 0; r < GRID; r++) {
+        for (let c = 0; c < GRID; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.r = r; cell.dataset.c = c;
+          if (board[r][c]) {
+            cell.appendChild(makeDieEl(board[r][c]));
+          }
+          cell.addEventListener('click', () => onCellClick(r, c));
+          cell.addEventListener('mouseover', () => onCellHover(r, c));
+          cell.addEventListener('mouseout',  () => clearHover());
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function makeDieEl(v, extra = '') {
+      const d = document.createElement('div');
+      d.className = 'die' + extra;
+      d.setAttribute('data-v', v);
+      const grid = document.createElement('div');
+      grid.className = 'pip-grid';
+      PIPS[v].forEach(on => {
+        const p = document.createElement('div');
+        p.className = 'pip' + (on ? '' : ' empty');
+        p.style.color = COLS[v];
+        grid.appendChild(p);
+      });
+      d.appendChild(grid);
+      return d;
+    }
+
+    function renderTray(animate = false) {
+      trayEl.innerHTML = '';
+      if (!piece) return;
+      const o = piece.orient;
+      const isHoriz = orientIsHoriz(o);
+      const disp = (o === 2 || o === 3) ? [...piece.dice].reverse() : piece.dice;
+
+      const inner = document.createElement('div');
+      inner.className = 'tray-inner';
+      // סידור הקוביות במגש: שורה (אופקי) או טור (אנכי/לאורך) בהתאם לסיבוב
+      inner.style.flexDirection = isHoriz ? 'row' : 'column';
+      
+      const deg = o * 90;
+      if (animate) {
+        inner.style.transition = 'none';
+        inner.style.transform = `rotate(${((o - 1 + 4) % 4) * 90}deg)`;
+        requestAnimationFrame(() => {
+          inner.style.transition = '';
+          inner.style.transform = `rotate(${deg}deg)`;
+        });
+      } else {
+        inner.style.transform = `rotate(${deg}deg)`;
+      }
+
+      disp.forEach(d => {
+        const el = makeDieEl(d.v, '');
+        el.classList.add('tray-die');
+        inner.appendChild(el);
+      });
+      trayEl.appendChild(inner);
+      trayEl.className = 'tray-piece' + (selected ? ' selected' : '');
+      
+      trayEl.onmousedown = startDrag;
+      trayEl.onttouchstart = startDragTouch;
+      trayEl.onclick = () => { selected = !selected; renderTray(); clearHover(); };
+    }
+
+    function startDrag(e) {
+      if (!piece) return;
+      e.preventDefault();
+      selected = true;
+      createDragElement();
+      updateDragPosition(e.clientX, e.clientY);
+
+      document.addEventListener('mousemove', onDragMove);
+      document.addEventListener('mouseup', onDragEnd);
+    }
+
+    function startDragTouch(e) {
+      if (!piece) return;
+      selected = true;
+      createDragElement();
+      const touch = e.touches[0];
+      updateDragPosition(touch.clientX, touch.clientY);
+
+      document.addEventListener('touchmove', onTouchMove);
+      document.addEventListener('touchend', onTouchEnd);
+    }
+
+    function createDragElement() {
+      if (dragElement) dragElement.remove();
+      trayEl.innerHTML = '';
+
+      dragElement = document.createElement('div');
+      dragElement.className = 'dragging-piece';
+      const o = piece.orient;
+      const isHoriz = orientIsHoriz(o);
+      dragElement.style.flexDirection = isHoriz ? 'row' : 'column';
+      const disp = (o === 2 || o === 3) ? [...piece.dice].reverse() : piece.dice;
+
+      disp.forEach(d => {
+        const el = makeDieEl(d.v, '');
+        el.style.width = '60px';
+        el.style.height = '60px';
+        dragElement.appendChild(el);
+      });
+      document.body.appendChild(dragElement);
+    }
+
+    function updateDragPosition(x, y) {
+      if (!dragElement) return;
+      dragElement.style.left = x + 'px';
+      dragElement.style.top = y + 'px';
+
+      const elem = document.elementFromPoint(x, y);
+      const cell = elem ? elem.closest('.cell') : null;
+      clearAllHoverClasses();
+      if (cell) {
+        const r = parseInt(cell.dataset.r, 10);
+        const c = parseInt(cell.dataset.c, 10);
+        onCellHover(r, c);
+      }
+    }
+
+    function onDragMove(e) { updateDragPosition(e.clientX, e.clientY); }
+    function onTouchMove(e) {
+      const touch = e.touches[0];
+      updateDragPosition(touch.clientX, touch.clientY);
+    }
+
+    function onDragEnd(e) {
+      document.removeEventListener('mousemove', onDragMove);
+      document.removeEventListener('mouseup', onDragEnd);
+      finishDrag(e.clientX, e.clientY);
+    }
+
+    function onTouchEnd(e) {
+      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('touchend', onTouchEnd);
+      const touch = e.changedTouches[0];
+      finishDrag(touch.clientX, touch.clientY);
+    }
+
+    function finishDrag(x, y) {
+      if (!dragElement) return;
+      dragElement.remove();
+      dragElement = null;
+      clearHover();
+
+      const elem = document.elementFromPoint(x, y);
+      const cell = elem ? elem.closest('.cell') : null;
+      if (cell) {
+        const r = parseInt(cell.dataset.r, 10);
+        const c = parseInt(cell.dataset.c, 10);
+        onCellClick(r, c, true);
+      } else {
+        renderTray();
+      }
+    }
+
+    function onCellHover(r, c) {
+      clearAllHoverClasses();
+      if (!selected || !piece) return;
+      const cells = pieceCells(r, c);
+      const valid = canPlace(cells);
+      cells.forEach(([rr, cc]) => {
+        const el = cellEl(rr, cc);
+        if (el) el.classList.add(valid ? 'hover-valid' : 'hover-invalid');
+      });
+    }
+
+    function clearHover() { clearAllHoverClasses(); }
+    function clearAllHoverClasses() {
+      boardEl.querySelectorAll('.hover-valid,.hover-invalid').forEach(el => {
+        el.classList.remove('hover-valid', 'hover-invalid');
+      });
+    }
+
+    function cellEl(r, c) {
+      return boardEl.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+    }
+
+    function orientIsHoriz(o) { return o === 0 || o === 2; }
+
+    function pieceCells(r0, c0) {
+      if (!piece) return [];
+      if (piece.dice.length === 1) return [[r0, c0]];
+      const o = piece.orient;
+      if (o === 0) return [[r0, c0], [r0, c0 + 1]];
+      if (o === 1) return [[r0, c0], [r0 + 1, c0]];
+      if (o === 2) return [[r0, c0 + 1], [r0, c0]];
+      return             [[r0 + 1, c0], [r0, c0]];
+    }
+
+    function canPlace(cells) {
+      return cells.every(([r, c]) =>
+        r >= 0 && r < GRID && c >= 0 && c < GRID && board[r][c] === 0
+      );
+    }
+
+    function onCellClick(r, c, fromDrag = false) {
+      if (!selected || !piece) return;
+      const cells = pieceCells(r, c);
+      if (!canPlace(cells)) {
+        if (!fromDrag) renderTray();
+        return;
+      }
+
+      const currentPiece = piece;
+      trayEl.innerHTML = '';
+      selected = false;
+
+      cells.forEach(([rr, cc], i) => {
+        board[rr][cc] = currentPiece.dice[i].v;
+      });
+
+      renderBoard();
+
+      setTimeout(() => {
+        processMerges();
+      }, 200);
+    }
+
+    function processMerges() {
+      let anyMerge = false;
+      for (let v = 1; v <= 6; v++) {
+        const groups = findGroups(v);
+        for (const g of groups) {
+          if (g.length >= MERGE_THRESHOLD) {
+            merge(g, v);
+            anyMerge = true;
+            setTimeout(processMerges, 500);
+            return;
+          }
+        }
+      }
+      if (!anyMerge) {
+        nextPiece();
+        checkGameOver();
+      }
+    }
+
+    function merge(group, v) {
+      const pts = v * 30;
+      const [tr, tc] = group[group.length - 1];
+
+      if (v === 6) {
+        explosion3x3(tr, tc);
+        addScore(500);
+        return;
+      }
+
+      group.forEach(([r, c]) => { board[r][c] = 0; });
+      board[tr][tc] = v + 1;
+      addScore(pts);
+      renderBoard();
+      const el = cellEl(tr, tc);
+      if (el && el.firstChild) el.firstChild.classList.add('pop');
+      floatScore(tr, tc, '+' + pts);
+    }
+
+    function explosion3x3(cr, cc) {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const r = cr + dr, c = cc + dc;
+          if (r >= 0 && r < GRID
