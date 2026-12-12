@@ -124,8 +124,9 @@
       align-items: center;
       justify-content: center;
       width: 130px;
-      height: 70px;
+      height: 130px;
       cursor: grab;
+      position: relative;
     }
     .tray-piece:active { cursor: grabbing; }
     .tray-piece.selected .die { box-shadow: 0 0 0 3px #60b4ff, 0 3px 8px var(--shadow); }
@@ -134,8 +135,6 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      width: 60px;
-      height: 60px;
       transition: transform 0.22s cubic-bezier(.4,1.6,.6,1);
       transform-origin: center center;
     }
@@ -240,8 +239,7 @@
       .die, .tray-die { width: 48px; height: 48px; font-size: 20px; }
       .pip-grid { width: 36px; height: 36px; }
       .pip { width: 8px; height: 8px; }
-      .tray-piece { width: 110px; height: 60px; }
-      .tray-inner { width: 48px; height: 48px; }
+      .tray-piece { width: 110px; height: 110px; }
     }
   </style>
 </head>
@@ -370,7 +368,9 @@
 
       const inner = document.createElement('div');
       inner.className = 'tray-inner';
+      // שינוי לכיוון הצגה (שורות לשוכב, עמודות לאורך) בהתאם למצב הסיבוב
       inner.style.flexDirection = isHoriz ? 'row' : 'column';
+      
       const deg = o * 90;
       if (animate) {
         inner.style.transition = 'none';
@@ -392,7 +392,7 @@
       trayEl.className = 'tray-piece' + (selected ? ' selected' : '');
       
       trayEl.onmousedown = startDrag;
-      trayEl.ontouchstart = startDragTouch;
+      trayEl.onttouchstart = startDragTouch;
       trayEl.onclick = () => { selected = !selected; renderTray(); clearHover(); };
     }
 
@@ -580,3 +580,9 @@
         addScore(500);
         return;
       }
+
+      group.forEach(([r, c]) => { board[r][c] = 0; });
+      board[tr][tc] = v + 1;
+      addScore(pts);
+      renderBoard();
+      const el = cellEl
