@@ -119,6 +119,12 @@
     }
     .tray-piece:active { cursor: grabbing; }
     .tray-piece.selected .die { box-shadow: 0 0 0 3px #60b4ff, 0 3px 8px var(--shadow); }
+    .tray-inner {
+      display: flex;
+      gap: 6px;
+      transition: transform 0.22s cubic-bezier(.4,1.6,.6,1);
+      transform-origin: center center;
+    }
     .tray-die {
       width: 60px; height: 60px;
       border-radius: 10px;
@@ -259,9 +265,9 @@
     function nextPiece() {
       const double = Math.random() < 0.60;   // 60% chance of 2-die piece
       if (double) {
-        piece = { dice: [randDie(), randDie()], horiz: true };
+        piece = { dice: [randDie(), randDie()], orient: 0 };
       } else {
-        piece = { dice: [randDie()], horiz: true };
+        piece = { dice: [randDie()], orient: 0 };
       }
       selected = false;
       renderTray();
@@ -305,19 +311,39 @@
     }
 
     // ── Render Tray ──
-    function renderTray() {
+    function renderTray(animate = false) {
       trayEl.innerHTML = '';
       if (!piece) return;
-      const wrap = document.createElement('div');
-      wrap.style.display = 'flex';
-      wrap.style.flexDirection = piece.horiz ? 'row' : 'column';
-      wrap.style.gap = '6px';
-      piece.dice.forEach(d => {
+      const o = piece.orient;
+      const isHoriz = orientIsHoriz(o);
+      // For orient 2 and 3, dice order is visually reversed
+      const disp = (o === 2 || o === 3) ? [...piece.dice].reverse() : piece.dice;
+
+      const inner = document.createElement('div');
+      inner.className = 'tray-inner';
+      inner.style.flexDirection = isHoriz ? 'row' : 'column';
+      // cumulative rotation in degrees per step (0°,90°,180°,270°)
+      const deg = o * 90;
+      if (animate) {
+        // reset then apply so the transition fires
+        inner.style.transition = 'none';
+        inner.style.transform = `rotate(${((o - 1 + 4) % 4) * 90}deg)`;
+        requestAnimationFrame(() => {
+          inner.style.transition = '';
+          inner.style.transform = `rotate(${deg}deg)`;
+        });
+      } else {
+        inner.style.transform = `rotate(${deg}deg)`;
+      }
+      // Extra wrapper margin so the rotated piece doesn't clip
+      inner.style.margin = isHoriz ? '0 4px' : '4px 0';
+
+      disp.forEach(d => {
         const el = makeDieEl(d.v, '');
         el.classList.add('tray-die');
-        wrap.appendChild(el);
+        inner.appendChild(el);
       });
-      trayEl.appendChild(wrap);
+      trayEl.appendChild(inner);
       trayEl.className = 'tray-piece' + (selected ? ' selected' : '');
       trayEl.onclick = () => { selected = !selected; renderTray(); clearHover(); };
     }
@@ -348,11 +374,17 @@
 
     // ── Piece geometry ──
     // Returns array of [r,c] cells the piece would occupy if its anchor is at (r0,c0)
+    // orient: 0=→ (horiz, d0 left), 1=↓ (vert, d0 top), 2=← (horiz, d0 right), 3=↑ (vert, d0 bottom)
+    function orientIsHoriz(o) { return o === 0 || o === 2; }
+
     function pieceCells(r0, c0) {
       if (!piece) return [];
       if (piece.dice.length === 1) return [[r0, c0]];
-      if (piece.horiz) return [[r0, c0], [r0, c0 + 1]];
-      return [[r0, c0], [r0 + 1, c0]];
+      const o = piece.orient;
+      if (o === 0) return [[r0, c0], [r0, c0 + 1]];      // → d0 left, d1 right
+      if (o === 1) return [[r0, c0], [r0 + 1, c0]];      // ↓ d0 top, d1 bottom
+      if (o === 2) return [[r0, c0 + 1], [r0, c0]];      // ← d0 right, d1 left (flipped)
+      return             [[r0 + 1, c0], [r0, c0]];       // ↑ d0 bottom, d1 top (flipped)
     }
 
     function canPlace(cells) {
@@ -499,12 +531,12 @@
       el.addEventListener('animationend', () => el.remove());
     }
 
-    // ── Rotation ──
+    // ── Rotation (4-step clockwise cycle) ──
     function rotatePiece() {
       if (!piece || piece.dice.length === 1) return;
-      piece.horiz = !piece.horiz;
+      piece.orient = (piece.orient + 1) % 4;
       selected = false;
-      renderTray();
+      renderTray(true); // true = animate
       clearHover();
     }
 
@@ -512,18 +544,20 @@
     function checkGameOver() {
       if (!piece) return;
       // Check if any placement of current piece is possible
-      for (let r = 0; r < GRID; r++) {
-        for (let c = 0; c < GRID; c++) {
-          if (canPlace(pieceCells(r, c))) return;
-          // also try rotated if 2-die piece
-          if (piece.dice.length > 1) {
-            piece.horiz = !piece.horiz;
-            const fits = canPlace(pieceCells(r, c));
-            piece.horiz = !piece.horiz;
-            if (fits) return;
+      const origOrient = piece.orient;
+      const steps = piece.dice.length > 1 ? 4 : 1;
+      for (let step = 0; step < steps; step++) {
+        piece.orient = (origOrient + step) % 4;
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) {
+            if (canPlace(pieceCells(r, c))) {
+              piece.orient = origOrient;
+              return;
+            }
           }
         }
       }
+      piece.orient = origOrient;
       // No valid moves
       finalSc.textContent = score;
       overlay.classList.remove('hidden');
