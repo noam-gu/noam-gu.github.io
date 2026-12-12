@@ -61,6 +61,8 @@
       border-radius: 14px;
       border: 2px solid var(--cell-border);
       box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+      width: 390px;
+      height: 390px;
     }
     .cell {
       width: 72px; height: 72px;
@@ -239,7 +241,7 @@
     }
     
     @media (max-width: 440px) {
-      .board { grid-template-columns: repeat(5,56px); grid-template-rows: repeat(5,56px); }
+      .board { grid-template-columns: repeat(5,56px); grid-template-rows: repeat(5,56px); width: 310px; height: 310px; }
       .cell { width: 56px; height: 56px; }
       .die, .tray-die { width: 48px; height: 48px; font-size: 20px; }
       .pip-grid { width: 36px; height: 36px; }
@@ -319,34 +321,4 @@
 
     function nextPiece() {
       const double = Math.random() < 0.60;
-      if (double) {
-        piece = { dice: [randDie(), randDie()], orient: 0 };
-      } else {
-        piece = { dice: [randDie()], orient: 0 };
-      }
-      selected = false;
-      renderTray();
-    }
-
-    function randDie() { return { v: Math.ceil(Math.random() * 6) }; }
-
-    function renderBoard() {
-      boardEl.innerHTML = '';
-      for (let r = 0; r < GRID; r++) {
-        for (let c = 0; c < GRID; c++) {
-          const cell = document.createElement('div');
-          cell.className = 'cell';
-          cell.dataset.r = r; cell.dataset.c = c;
-          if (board[r][c]) {
-            cell.appendChild(makeDieEl(board[r][c]));
-          }
-          cell.addEventListener('click', () => onCellClick(r, c));
-          cell.addEventListener('mouseover', () => onCellHover(r, c));
-          cell.addEventListener('mouseout',  () => clearHover());
-          boardEl.appendChild(cell);
-        }
-      }
-    }
-
-    function makeDieEl(v, extra = '') {
-      const
+      if (double
