@@ -56,11 +56,6 @@
       grid-template-columns: repeat(5, 72px);
       grid-template-rows: repeat(5, 72px);
       gap: 6px;
-      background: var(--panel);
-      padding: 6px;
-      border-radius: 14px;
-      border: 2px solid var(--cell-border);
-      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
     }
     .cell {
       width: 72px; height: 72px;
@@ -397,7 +392,7 @@
       trayEl.className = 'tray-piece' + (selected ? ' selected' : '');
       
       trayEl.onmousedown = startDrag;
-      trayEl.onttouchstart = startDragTouch;
+      trayEl.ontouchstart = startDragTouch;
       trayEl.onclick = () => { selected = !selected; renderTray(); clearHover(); };
     }
 
@@ -585,142 +580,3 @@
         addScore(500);
         return;
       }
-
-      group.forEach(([r, c]) => { board[r][c] = 0; });
-      board[tr][tc] = v + 1;
-      addScore(pts);
-      renderBoard();
-      const el = cellEl(tr, tc);
-      if (el && el.firstChild) el.firstChild.classList.add('pop');
-      floatScore(tr, tc, '+' + pts);
-    }
-
-    function explosion3x3(cr, cc) {
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const r = cr + dr, c = cc + dc;
-          if (r >= 0 && r < GRID && c >= 0 && c < GRID) {
-            board[r][c] = 0;
-          }
-        }
-      }
-      renderBoard();
-      addScore(500);
-      floatScore(cr, cc, '💥 +500');
-
-      const refCell = cellEl(cr, cc);
-      if (refCell) {
-        const exp = document.createElement('div');
-        exp.className = 'realistic-explosion';
-        
-        const core = document.createElement('div');
-        core.className = 'explosion-core';
-        exp.appendChild(core);
-
-        for (let i = 0; i < 8; i++) {
-          const spark = document.createElement('div');
-          spark.className = 'spark';
-          const angle = (i * 45) * (Math.PI / 180);
-          const dist = 60 + Math.random() * 40;
-          spark.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
-          spark.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
-          exp.appendChild(spark);
-        }
-
-        exp.style.left = (refCell.offsetLeft + 36) + 'px';
-        exp.style.top  = (refCell.offsetTop  + 36) + 'px';
-        boardWrap.appendChild(exp);
-        setTimeout(() => exp.remove(), 600);
-      }
-    }
-
-    function findGroups(v) {
-      const visited = Array.from({length: GRID}, () => Array(GRID).fill(false));
-      const groups = [];
-      for (let r = 0; r < GRID; r++) {
-        for (let c = 0; c < GRID; c++) {
-          if (board[r][c] === v && !visited[r][c]) {
-            const group = [];
-            const q = [[r, c]];
-            visited[r][c] = true;
-            while (q.length) {
-              const [cr, cc] = q.shift();
-              group.push([cr, cc]);
-              for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
-                const nr = cr+dr, nc = cc+dc;
-                if (nr>=0&&nr<GRID&&nc>=0&&nc<GRID&&!visited[nr][nc]&&board[nr][nc]===v) {
-                  visited[nr][nc] = true;
-                  q.push([nr, nc]);
-                }
-              }
-            }
-            groups.push(group);
-          }
-        }
-      }
-      return groups;
-    }
-
-    function addScore(pts) {
-      score += pts;
-      scoreEl.textContent = score;
-      if (score > highScore) {
-        highScore = score;
-        hiEl.textContent = highScore;
-        localStorage.setItem('diceMergeHi', String(highScore));
-      }
-    }
-
-    function floatScore(r, c, text) {
-      const ref = cellEl(r, c);
-      if (!ref) return;
-      const el = document.createElement('div');
-      el.className = 'score-float';
-      el.textContent = text;
-      el.style.left = (ref.offsetLeft + 15) + 'px';
-      el.style.top  = (ref.offsetTop  + 10) + 'px';
-      boardWrap.appendChild(el);
-      el.addEventListener('animationend', () => el.remove());
-    }
-
-    function rotatePiece() {
-      if (!piece || piece.dice.length === 1) return;
-      piece.orient = (piece.orient + 1) % 4;
-      selected = false;
-      renderTray(true);
-      clearHover();
-    }
-
-    function checkGameOver() {
-      if (!piece) return;
-      const origOrient = piece.orient;
-      const steps = piece.dice.length > 1 ? 4 : 1;
-      for (let step = 0; step < steps; step++) {
-        piece.orient = (origOrient + step) % 4;
-        for (let r = 0; r < GRID; r++) {
-          for (let c = 0; c < GRID; c++) {
-            if (canPlace(pieceCells(r, c))) {
-              piece.orient = origOrient;
-              return;
-            }
-          }
-        }
-      }
-      piece.orient = origOrient;
-      finalSc.textContent = score;
-      overlay.classList.remove('hidden');
-    }
-
-    document.addEventListener('keydown', e => {
-      if (e.key === 'r' || e.key === 'R') rotatePiece();
-    });
-
-    document.getElementById('rotBtn').addEventListener('click', rotatePiece);
-    document.getElementById('newGame').addEventListener('click', newGame);
-    document.getElementById('restartBtn').addEventListener('click', newGame);
-
-    newGame();
-  })();
-  </script>
-</body>
-</html>
