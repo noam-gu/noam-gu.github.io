@@ -162,7 +162,7 @@
     .overlay.hidden { display: none; }
     .overlay h2 { font-size: 36px; text-shadow: 0 0 20px var(--accent); }
     .overlay p { font-size: 18px; color: #9fd4e8; }
-    /* DRAGGING / FLYING PIECE */
+    /* DRAGGING PIECE */
     .dragging-piece {
       position: fixed;
       display: flex;
@@ -171,7 +171,6 @@
       z-index: 1000;
       transform: translate(-50%, -50%) scale(1.05);
       filter: drop-shadow(0 10px 15px rgba(0,0,0,0.5));
-      transition: transform 0.1s ease-out;
     }
     /* REALISTIC EXPLOSION */
     .realistic-explosion {
@@ -205,130 +204,4 @@
       100% { transform: scale(1.4); opacity: 0; }
     }
     @keyframes sparkFly {
-      0% { transform: translate(0, 0) scale(1); opacity: 1; }
-      100% { transform: translate(var(--tx), var(--ty)) scale(0.2); opacity: 0; }
-    }
-    /* SCORE FLOAT */
-    .score-float {
-      position: absolute;
-      pointer-events: none;
-      font-size: 24px; font-weight: bold;
-      color: var(--gold);
-      text-shadow: 0 0 10px #000;
-      animation: floatUp 1.2s ease-out forwards;
-      z-index: 50;
-    }
-    @keyframes floatUp {
-      0%   { opacity: 1; transform: translateY(0) scale(1); }
-      50%  { transform: translateY(-30px) scale(1.2); }
-      100% { opacity: 0; transform: translateY(-70px) scale(1); }
-    }
-    @media (max-width: 440px) {
-      .board { grid-template-columns: repeat(5,56px); grid-template-rows: repeat(5,56px); }
-      .cell { width: 56px; height: 56px; }
-      .die, .tray-die { width: 48px; height: 48px; font-size: 20px; }
-      .pip-grid { width: 36px; height: 36px; }
-      .pip { width: 8px; height: 8px; }
-      .tray-piece { width: 110px; height: 60px; }
-      .tray-inner { width: 48px; height: 48px; }
-    }
-  </style>
-</head>
-<body>
-  <a class="back-btn" href="../index.html">⬅ חזרה לתפריט הראשי</a>
-  <h1>🎲 מיזוג קוביות</h1>
-  <div class="hud">
-    <span>ניקוד: <b id="scoreEl">0</b></span>
-    <span>שיא: <b id="hiEl">0</b></span>
-  </div>
-
-  <div class="board-wrap">
-    <div class="board" id="board"></div>
-  </div>
-
-  <div class="tray-wrap">
-    <div id="trayPiece" class="tray-piece"></div>
-    <div class="btn-row">
-      <button class="btn" id="rotBtn">🔄 סובב (R)</button>
-      <button class="btn red" id="newGame">משחק חדש</button>
-    </div>
-  </div>
-
-  <div class="overlay hidden" id="overlay">
-    <h2>😵 אין מהלכים!</h2>
-    <p>ניקוד: <b id="finalScore">0</b></p>
-    <button class="btn" id="restartBtn">שחק שוב</button>
-  </div>
-
-  <script>
-  (() => {
-    'use strict';
-
-    const PIPS = {
-      1: [0,0,0, 0,1,0, 0,0,0],
-      2: [1,0,0, 0,0,0, 0,0,1],
-      3: [1,0,0, 0,1,0, 0,0,1],
-      4: [1,0,1, 0,0,0, 1,0,1],
-      5: [1,0,1, 0,1,0, 1,0,1],
-      6: [1,0,1, 1,0,1, 1,0,1],
-    };
-
-    const COLS = {1:'#333',2:'#fff',3:'#fff',4:'#fff',5:'#fff',6:'#333'};
-    const MERGE_THRESHOLD = 3;
-
-    const GRID = 5;
-    let board = [];
-    let score = 0;
-    let highScore = parseInt(localStorage.getItem('diceMergeHi') || '0', 10);
-    let piece = null;
-    let selected = false;
-    let isDragging = false;
-    let dragElement = null;
-
-    const boardEl = document.getElementById('board');
-    const trayEl  = document.getElementById('trayPiece');
-    const scoreEl = document.getElementById('scoreEl');
-    const hiEl    = document.getElementById('hiEl');
-    const overlay = document.getElementById('overlay');
-    const finalSc = document.getElementById('finalScore');
-    const boardWrap = document.querySelector('.board-wrap');
-
-    hiEl.textContent = highScore;
-
-    function newGame() {
-      board = Array.from({length: GRID}, () => Array(GRID).fill(0));
-      score = 0;
-      scoreEl.textContent = '0';
-      overlay.classList.add('hidden');
-      renderBoard();
-      nextPiece();
-    }
-
-    function nextPiece() {
-      const double = Math.random() < 0.60;
-      if (double) {
-        piece = { dice: [randDie(), randDie()], orient: 0 };
-      } else {
-        piece = { dice: [randDie()], orient: 0 };
-      }
-      selected = false;
-      renderTray();
-    }
-
-    function randDie() { return { v: Math.ceil(Math.random() * 6) }; }
-
-    function renderBoard() {
-      boardEl.innerHTML = '';
-      for (let r = 0; r < GRID; r++) {
-        for (let c = 0; c < GRID; c++) {
-          const cell = document.createElement('div');
-          cell.className = 'cell';
-          cell.dataset.r = r; cell.dataset.c = c;
-          if (board[r][c]) {
-            cell.appendChild(makeDieEl(board[r][c]));
-          }
-          cell.addEventListener('click', () => onCellClick(r, c));
-          cell.addEventListener('mouseover', () => onCellHover(r, c));
-          cell.addEventListener('mouseout',  () => clearHover());
-          boardEl.appendChild(cell);
-        }
+      0% { transform
