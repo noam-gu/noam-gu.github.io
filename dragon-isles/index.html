@@ -15,10 +15,13 @@
   #box { box-sizing: border-box; width: min(92vw, 520px); max-height: 94vh; overflow: auto; touch-action: pan-y; padding: 20px; border-radius: 18px; background: #fff; color: #17324a; text-align: center; font-family: sans-serif; }
   #box h1 { margin: 0 0 8px; font-size: 28px; color: #17324a; }
   #box p { margin: 8px 0; color: #17324a; }
-  .row { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
-  .row button { flex: 1; padding: 10px 4px; border: 3px solid #cfdce6; border-radius: 12px; background: #f3f8fb; color: #17324a; font: inherit; cursor: pointer; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px 0; }
+  .row button { flex: 1; min-width: 78px; padding: 10px 4px; border: 3px solid #cfdce6; border-radius: 12px; background: #f3f8fb; color: #17324a; font: inherit; cursor: pointer; }
   .row button.on { border-color: #0a7d5a; background: #dcf7ec; }
   .row button:disabled { opacity: .5; cursor: default; }
+  #reward { display: none; } #reward button { width: 100%; margin: 5px 0; }
+  #box.won #menu { display: none; } #box.won #reward { display: block; }
+  #touch button.off { opacity: .35; }
   #go { padding: 12px 36px; border: 0; border-radius: 12px; background: #0a7d5a; color: #fff; font: bold 20px sans-serif; cursor: pointer; }
   #touch { display: none; position: fixed; bottom: 16px; left: 12px; right: 12px; z-index: 2; direction: ltr; justify-content: space-between; pointer-events: none; }
   #touch button { width: 66px; height: 66px; border: 0; border-radius: 50%; background: #fff9; font-size: 26px; pointer-events: auto; touch-action: none; }
@@ -34,13 +37,16 @@
 </div>
 <div id="panel"><div id="box">
   <h1 id="title">איי הדרקונים 🐉</h1>
-  <p id="msg">עוברים את האי, אוספים מטבעות ומנצחים את הבוס בסוף.</p>
-  <b>בוחרים אי</b>
-  <div class="row"><button class="on">🏝️<br>אי השמש</button><button disabled>🔒<br>בקרוב</button><button disabled>🔒<br>בקרוב</button></div>
-  <b>בוחרים דרקון</b>
-  <div class="row" id="dragons"></div>
-  <p>חיצים לתנועה, רווח לקפיצה, X לירייה. בטלפון ובטאבלט: הכפתורים שעל המסך</p>
-  <button id="go">יוצאים לדרך</button>
+  <p id="msg"></p>
+  <div id="menu">
+    <b>בוחרים אי</b>
+    <div class="row" id="isles"></div>
+    <b>התיק שלי: עם מה יוצאים?</b>
+    <div class="row" id="gear"></div>
+    <p>חיצים לתנועה, רווח לקפיצה, X לירייה. בטלפון ובטאבלט: הכפתורים שעל המסך</p>
+    <button id="go">יוצאים לדרך</button>
+  </div>
+  <div id="reward" class="row"><button id="take">🐉 לקחת אותו לשלב הבא</button> <button id="keep">🎒 לשמור לשלבים אחרים</button></div>
 </div></div>
 <script src="../coins.js"></script>
 <script type="module">
@@ -53,18 +59,30 @@ const DRAGONS = {
   breeze: { name: '🌪️ משב', info: 'קפיצה כפולה', color: 0x7a6bff, jumps: 2, power: 1, hearts: 3 },
   boulder: { name: '🪨 סלע', info: '5 לבבות', color: 0x3fae7a, jumps: 1, power: 1, hearts: 5 },
 };
-const GROUND = [[-8, 28], [31, 58], [61.5, 92], [95, 150]];
-const ZONES = [[-8, 0xf2d58a, 0x8fd8f5], [31, 0x5fbf5a, 0xa8e6cf], [61.5, 0xb77b5a, 0xffc58f], [95, 0x6d6391, 0x8d86c9]]; // חוף, יער, קניון, מאורה
-const FOES = [14, 23, 40, 50, 70, 78, 86, 104];
-const COINS = [6, 8, 10, 18, 20, 29.5, 35, 37, 45, 54, 59.7, 66, 74, 82, 93.5, 100, 108];
-const ARENA = 118, END = 138, BOSS_HP = 12;
+const FOOT = { color: 0x1fa3a3, jumps: 1, power: 0, hearts: 3 };
+const LEVELS = [
+  { name: '🏝️ אי השמש', gift: 'ember', foe: 0xe0457b, boss: [0x4a3f78, 0x9be564], hp: 12, hammer: 7, arena: 118, end: 138,
+    ground: [[-8, 28], [31, 58], [61.5, 92], [95, 150]],
+    zones: [[-8, 0xf2d58a, 0x8fd8f5, 'palm'], [31, 0x5fbf5a, 0xa8e6cf, 'pine'], [61.5, 0xb77b5a, 0xffc58f, 'rock'], [95, 0x6d6391, 0x8d86c9, 'rock']],
+    foes: [16, 23, 40, 50, 70, 78, 86, 104],
+    coins: [4, 9, 11, 18, 20, 29.5, 35, 37, 45, 54, 59.7, 66, 74, 82, 93.5, 100, 108] },
+  { name: '❄️ אי הקרח', gift: 'breeze', foe: 0x3b6fd4, boss: [0x2c7da0, 0xffb3c7], hp: 16, arena: 128, end: 148,
+    ground: [[-8, 22], [25.5, 48], [51.5, 70], [73.5, 100], [103.5, 160]],
+    zones: [[-8, 0xeaf6ff, 0xb9e3ff, 'pine'], [25.5, 0xbfe3f2, 0x9cc9f0, 'rock'], [51.5, 0xeaf6ff, 0xd9c8f5, 'pine'], [73.5, 0x9fc4e8, 0x7f9fd8, 'rock'], [103.5, 0x5d79a8, 0x46598c, 'rock']],
+    foes: [12, 18, 33, 41, 60, 82, 90, 111, 118],
+    coins: [5, 7, 15, 23.7, 30, 37, 44, 49.7, 56, 64, 71.7, 78, 86, 94, 101.7, 108, 122] },
+];
+/* ---- התיק: נשמר בדפדפן בין משחקים ---- */
+const save = { dragons: [], hammer: false, cleared: 0 };
+try { Object.assign(save, JSON.parse(localStorage.getItem('dragonIsles') || '{}')); } catch (e) { /* מתחילים מחדש */ }
+const store = () => { try { localStorage.setItem('dragonIsles', JSON.stringify(save)); } catch (e) { /* התעלם */ } };
 
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.domElement.className = 'world';
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
-const sky = scene.background = new THREE.Color(ZONES[0][2]);
+const sky = scene.background = new THREE.Color(LEVELS[0].zones[0][2]);
 scene.fog = new THREE.Fog(sky, 25, 70);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x77806a, 2));
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(-4, 10, 8); scene.add(sun);
@@ -79,77 +97,126 @@ function part(parent, geo, color, x, y, z, sx = 1, sy = sx, sz = sx) {
 }
 function eyes(g, x, y, z, s) { for (const k of [-1, 1]) { part(g, 'ball', 0xffffff, x, y, z * k, s); part(g, 'ball', 0x111111, x + s * .35, y, z * k, s * .5); } }
 
-/* ---- עולם קבוע ---- */
-GROUND.forEach(([a, b], i) => {
-  part(scene, 'box', ZONES[i][1], (a + b) / 2, -1.5, 0, b - a, 3, 7);
-  for (let x = a + 2; x < b - 1; x += 5) {
-    if (i < 2) { part(scene, 'box', 0x8a5a35, x, 1.2, -2.7, .35, 2.4, .35); part(scene, i ? 'cone' : 'ball', 0x2f9a55, x, 3, -2.7, 2.2, i ? 3 : 1.4, 2.2); }
-    else part(scene, 'cone', i === 2 ? 0x9a5f45 : 0x51487a, x, 1.5, -2.8, 2, 3 + x % 3, 1.5);
-  }
-});
+/* ---- בניית האי ---- */
+const world = new THREE.Group(); scene.add(world);
+function buildWorld() {
+  world.clear();
+  L.ground.forEach(([a, b], i) => {
+    const [, color, , deco] = L.zones[i];
+    part(world, 'box', color, (a + b) / 2, -1.5, 0, b - a, 3, 7);
+    for (let x = a + 2; x < b - 1; x += 5) {
+      if (deco === 'rock') { part(world, 'cone', i % 2 ? 0x51487a : 0x9a5f45, x, 1.5, -2.8, 2, 3 + x % 3, 1.5); continue; }
+      const palm = deco === 'palm';
+      part(world, 'box', 0x8a5a35, x, 1.2, -2.7, .35, 2.4, .35); part(world, palm ? 'ball' : 'cone', 0x2f9a55, x, 3, -2.7, 2.2, palm ? 1.4 : 3, 2.2);
+    }
+  });
+}
 part(scene, 'box', 0x2f9fd0, 70, -3.5, 0, 300, .5, 120);
 
 /* ---- דמויות ---- */
 const hero = new THREE.Group(); scene.add(hero);
 let legs = [], wings = [];
-function buildHero(color) {
+function makeHammer(parent, x, y, z, s) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); parent.add(g);
+  part(g, 'box', 0x8a5a35, 0, 0, 0, .16, 1.1, .16); part(g, 'box', 0x35c4c4, 0, .55, 0, .85, .45, .45); part(g, 'box', 0xffd23f, 0, .55, 0, .2, .5, .5);
+  return g;
+}
+function buildHero() {
   hero.clear(); legs = []; wings = [];
-  part(hero, 'ball', color, 0, .85, 0, 1.6, 1, 1);
-  part(hero, 'ball', 0xffe9b8, .1, .7, 0, 1.3, .8, .9);
-  part(hero, 'ball', color, .95, 1.35, 0, .8, .7, .7);
-  part(hero, 'ball', color, 1.3, 1.22, 0, .5, .35, .5);
-  eyes(hero, 1.1, 1.55, .22, .22);
-  part(hero, 'cone', color, -1, .85, 0, .5, 1.1, .5).rotation.z = 1.7;
-  for (const z of [-.3, .3]) {
-    part(hero, 'cone', 0xfff3d0, .75, 1.8, z * .7, .16, .4, .16);
-    for (const x of [-.4, .4]) legs.push(part(hero, 'box', color, x, .25, z, .28, .5, .28));
-    wings.push(part(hero, 'box', 0xfff3d0, -.35, 1.35, z * 2.2, .7, .08, .9));
-  }
+  const riding = gear in DRAGONS, color = p.d.color;
+  if (riding) {
+    part(hero, 'ball', color, 0, .85, 0, 1.6, 1, 1);
+    part(hero, 'ball', 0xffe9b8, .1, .7, 0, 1.3, .8, .9);
+    part(hero, 'ball', color, .95, 1.35, 0, .8, .7, .7);
+    part(hero, 'ball', color, 1.3, 1.22, 0, .5, .35, .5);
+    eyes(hero, 1.1, 1.55, .22, .22);
+    part(hero, 'cone', color, -1, .85, 0, .5, 1.1, .5).rotation.z = 1.7;
+    for (const z of [-.3, .3]) {
+      part(hero, 'cone', 0xfff3d0, .75, 1.8, z * .7, .16, .4, .16);
+      for (const x of [-.4, .4]) legs.push(part(hero, 'box', color, x, .25, z, .28, .5, .28));
+      wings.push(part(hero, 'box', 0xfff3d0, -.35, 1.35, z * 2.2, .7, .08, .9));
+    }
+  } else for (const z of [-.13, .13]) legs.push(part(hero, 'box', 0x34495e, 0, .25, z, .2, .5, .2));
   // הגיבור: שיער סגול, צעיף צהוב ותרמיל
-  part(hero, 'box', 0x1fa3a3, 0, 1.6, 0, .4, .6, .45);
-  part(hero, 'box', 0xd9486e, -.3, 1.65, 0, .25, .45, .4);
-  part(hero, 'box', 0xffd23f, 0, 1.93, 0, .48, .14, .5);
-  part(hero, 'ball', 0xc98a5e, .03, 2.22, 0, .58);
-  part(hero, 'ball', 0x6a35a8, -.06, 2.36, 0, .64, .48, .64);
-  eyes(hero, .28, 2.22, .12, .1);
+  const kid = new THREE.Group(); kid.position.y = riding ? 0 : -.85; hero.add(kid);
+  part(kid, 'box', 0x1fa3a3, 0, 1.6, 0, .4, .6, .45);
+  part(kid, 'box', 0xd9486e, -.3, 1.65, 0, .25, .45, .4);
+  part(kid, 'box', 0xffd23f, 0, 1.93, 0, .48, .14, .5);
+  part(kid, 'ball', 0xc98a5e, .03, 2.22, 0, .58);
+  part(kid, 'ball', 0x6a35a8, -.06, 2.36, 0, .64, .48, .64);
+  eyes(kid, .28, 2.22, .12, .1);
+  if (gear === 'hammer') makeHammer(kid, .45, 1.7, .3, .7).rotation.z = -.5;
 }
 function makeCrab(x) {
   const g = new THREE.Group(); g.position.set(x, 0, 0); scene.add(g);
-  part(g, 'ball', 0xe0457b, 0, .45, 0, 1, .7, .9); eyes(g, -.2, .85, .2, .22);
-  for (const z of [-.55, .55]) part(g, 'ball', 0xe0457b, -.4, .4, z, .4);
+  part(g, 'ball', L.foe, 0, .45, 0, 1, .7, .9); eyes(g, -.2, .85, .2, .22);
+  for (const z of [-.55, .55]) part(g, 'ball', L.foe, -.4, .4, z, .4);
   return { g, home: x, hp: 2, t: x };
 }
 function makeBoss() {
-  const g = new THREE.Group(); g.position.set(END - 5, 0, 0); scene.add(g);
-  part(g, 'ball', 0x4a3f78, 0, 1.6, 0, 3.4, 3, 3); part(g, 'ball', 0x9be564, -.6, 1.3, 0, 2.6, 1.8, 2.2);
-  for (const z of [-.8, .8]) { part(g, 'cone', 0xffd23f, 0, 3.4, z, .6, 1.3, .6); part(g, 'ball', 0x4a3f78, -.9, .4, z * 1.5, 1.3, .8, 1); }
+  const g = new THREE.Group(); g.position.set(L.end - 5, 0, 0); scene.add(g);
+  part(g, 'ball', L.boss[0], 0, 1.6, 0, 3.4, 3, 3); part(g, 'ball', L.boss[1], -.6, 1.3, 0, 2.6, 1.8, 2.2);
+  for (const z of [-.8, .8]) { part(g, 'cone', 0xffd23f, 0, 3.4, z, .6, 1.3, .6); part(g, 'ball', L.boss[0], -.9, .4, z * 1.5, 1.3, .8, 1); }
   for (const z of [-.5, .5]) { part(g, 'ball', 0xffffff, -1.4, 2.3, z, .6); part(g, 'ball', 0xb00020, -1.65, 2.3, z, .3); }
-  return { g, hp: BOSS_HP, t: 0, vy: 0, shot: 2 };
+  return { g, hp: L.hp, t: 0, vy: 0, shot: 2 };
 }
 
 /* ---- מצב משחק ---- */
-let pick = 'ember', playing = false, p, foes = [], coins = [], shots = [], boss;
+let level = Math.min(save.cleared, LEVELS.length - 1), L = LEVELS[level], gear = save.hammer ? 'hammer' : 'none', playing = false, p, foes = [], coins = [], shots = [], hammers = [], boss;
 const keys = {};
+const armed = () => gear !== 'none';
+function addHammer(x) { hammers.push({ g: makeHammer(scene, x, 1, 0, 1.1) }); }
 function start() {
-  [...foes, ...coins, ...shots, ...(boss ? [boss] : [])].forEach(o => scene.remove(o.g));
-  const d = DRAGONS[pick]; buildHero(d.color);
+  [...foes, ...coins, ...shots, ...hammers, ...(boss ? [boss] : [])].forEach(o => scene.remove(o.g));
+  L = LEVELS[level]; buildWorld();
+  const d = DRAGONS[gear] || { ...FOOT, power: gear === 'hammer' ? 1 : 0 };
   p = { x: 0, y: 0, vy: 0, dir: 1, jumps: 0, hearts: d.hearts, safe: 0, cool: 0, got: 0, d };
-  foes = FOES.map(makeCrab); shots = []; boss = makeBoss();
-  coins = COINS.map((x, i) => { const g = part(scene, 'coin', 0xffc928, x, i % 3 === 2 ? 2.2 : 1, 0); g.rotation.x = Math.PI / 2; return { g }; });
+  buildHero(); hammers = [];
+  if (L.hammer && gear !== 'hammer' && !(save.hammer && gear in DRAGONS)) addHammer(L.hammer);
+  foes = L.foes.map(makeCrab); shots = []; boss = makeBoss();
+  coins = L.coins.map((x, i) => { const g = part(scene, 'coin', 0xffc928, x, i % 3 === 2 ? 2.2 : 1, 0); g.rotation.x = Math.PI / 2; return { g }; });
   for (const k in keys) keys[k] = false;
   $('panel').style.display = 'none'; playing = true; hud();
 }
 function hud() {
-  $('stats').textContent = '❤️'.repeat(Math.max(0, p.hearts)) + '  🪙 ' + p.got;
-  $('bossBar').style.display = playing && p.x > ARENA - 6 ? 'block' : 'none';
-  $('bossBar').firstChild.style.width = Math.max(0, boss.hp / BOSS_HP * 100) + '%';
+  $('stats').textContent = '❤️'.repeat(Math.max(0, p.hearts)) + '  🪙 ' + p.got + (gear === 'hammer' ? '  🔨' : gear in DRAGONS ? '  🐉' : '');
+  document.querySelector('[data-k=fire]').className = armed() ? '' : 'off';
+  $('bossBar').style.display = playing && p.x > L.arena - 6 ? 'block' : 'none';
+  $('bossBar').firstChild.style.width = Math.max(0, boss.hp / L.hp * 100) + '%';
 }
 function finish(won) {
-  playing = false;
-  if (won) window.NoamCoins?.add(30);
-  $('title').textContent = won ? 'ניצחת את הבוס! 🏆' : 'כמעט! 💪';
-  $('msg').textContent = won ? `סיימת את אי השמש עם ${p.got} מטבעות, ועוד 30 בונוס.` : 'אפשר לנסות שוב, אולי עם דרקון אחר.';
-  $('go').textContent = 'משחקים שוב'; $('panel').style.display = 'flex'; hud();
+  playing = false; hud();
+  if (!won) return menu('כמעט! 💪', 'אפשר לנסות שוב.');
+  window.NoamCoins?.add(30);
+  const isNew = !save.dragons.includes(L.gift), d = DRAGONS[L.gift];
+  if (isNew) save.dragons.push(L.gift);
+  save.cleared = Math.max(save.cleared, level + 1); store();
+  const text = `אספת ${p.got} מטבעות, ועוד 30 בונוס.`;
+  if (!isNew) return menu('ניצחת את הבוס! 🏆', text);
+  menu('קיבלת דרקון! 🏆', `${d.name} (${d.info}) מצטרף אליך. ${text}`);
+  $('box').className = 'won';
+}
+/* בחירה אחרי ניצחון: לקחת את הדרקון או לשמור בתיק */
+function afterWin(take) {
+  const next = level + 1 < LEVELS.length;
+  if (take) gear = L.gift;
+  if (next) level++;
+  if (take && next) start();
+  else menu(take ? 'הדרקון איתך! 🐉' : 'הדרקון נשמר בתיק 🎒', next ? 'בוחרים עם מה יוצאים לאי הבא.' : 'סיימת את כל האיים שיש בינתיים! אפשר לשחק בהם שוב עם הדרקונים.');
+}
+function menu(title, msg) {
+  $('title').textContent = title; $('msg').textContent = msg; $('box').className = '';
+  const fill = (id, list) => $(id).replaceChildren(...list.map(([html, on, off, click]) => {
+    const b = document.createElement('button'); b.innerHTML = html; b.className = on ? 'on' : ''; b.disabled = off;
+    b.onclick = () => { click(); menu(title, msg); }; return b;
+  }));
+  fill('isles', [...LEVELS.map((l, i) => [(i > save.cleared ? '🔒 ' : '') + l.name, i === level, i > save.cleared, () => level = i]), ['🔒 בקרוב', false, true]]);
+  fill('gear', [
+    ['🚶 ברגל<br><small>רק קפיצות</small>', gear === 'none', false, () => gear = 'none'],
+    [save.hammer ? '🔨 פטיש<br><small>אפשר לזרוק</small>' : '🔒 פטיש<br><small>מחכה באי השמש</small>', gear === 'hammer', !save.hammer, () => gear = 'hammer'],
+    ...Object.keys(DRAGONS).map(id => { const has = save.dragons.includes(id), d = DRAGONS[id]; return [has ? `${d.name}<br><small>${d.info}</small>` : '🔒 דרקון<br><small>עוד לא שלך</small>', gear === id, !has, () => gear = id]; }),
+  ]);
+  $('panel').style.display = 'flex';
 }
 function hurt() {
   if (p.safe > 0 || !playing) return;
@@ -157,27 +224,36 @@ function hurt() {
 }
 function jump() { if (playing && p.jumps < p.d.jumps) { p.vy = 11; p.jumps++; } }
 function shoot(x, y, vx, mine) {
-  const g = part(scene, 'ball', mine ? p.d.color : 0xb6ff5c, x, y, 0, mine ? .3 + p.d.power * .12 : .6);
+  const g = mine && gear === 'hammer' ? makeHammer(scene, x, y, 0, .8) : part(scene, 'ball', mine ? p.d.color : 0xb6ff5c, x, y, 0, mine ? .3 + p.d.power * .12 : .6);
   shots.push({ g, vx, mine, life: 2.5 });
 }
-const onGround = x => GROUND.some(([a, b]) => x > a - .3 && x < b + .3);
+const onGround = x => L.ground.some(([a, b]) => x > a - .3 && x < b + .3);
 const drop = o => { scene.remove(o.g); o.dead = true; };
 
 function step(dt) {
   const move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   if (move) p.dir = move;
   p.safe -= dt; p.cool -= dt;
-  p.x = Math.max(p.x > ARENA && boss.hp > 0 ? ARENA : -6, Math.min(END, p.x + move * 6.5 * dt));
+  p.x = Math.max(p.x > L.arena && boss.hp > 0 ? L.arena : -6, Math.min(L.end, p.x + move * 6.5 * dt));
   const before = p.y;
   p.vy -= 28 * dt; p.y += p.vy * dt;
   if (onGround(p.x) && before >= -.01 && p.y <= 0) { p.y = 0; p.vy = 0; p.jumps = 0; }
   else if (p.jumps === 0 && p.y < -.3) p.jumps = 1;
   if (p.y < -5) { // נפילה: חוזרים לתחילת האזור הקודם
-    const seg = GROUND.filter(([a]) => a <= p.x).pop();
+    const seg = L.ground.filter(([a]) => a <= p.x).pop();
     p.x = Math.max(0, seg[1] - 4); p.y = 0; p.vy = 0; p.safe = 0; hurt(); if (!playing) return;
   }
-  if (keys.fire && p.cool <= 0) { p.cool = .35; shoot(p.x + p.dir, p.y + 1, p.dir * 13, true); }
+  if (keys.fire && armed() && p.cool <= 0) { p.cool = .35; shoot(p.x + p.dir, p.y + 1, p.dir * 13, true); }
 
+  if (p.x > L.arena && !armed() && !hammers.some(h => h.g.position.x > L.arena)) addHammer(L.arena + 2); // תמיד יש דרך לנצח את הבוס
+  for (const h of hammers) {
+    h.g.rotation.y += 2 * dt;
+    if (Math.abs(h.g.position.x - p.x) < 1 && p.y < 1.4) {
+      drop(h); save.hammer = true; store();
+      if (gear === 'none') { gear = 'hammer'; p.d = { ...FOOT, power: 1 }; buildHero(); }
+    }
+  }
+  hammers = hammers.filter(o => !o.dead);
   for (const c of coins) {
     c.g.rotation.z += 3 * dt;
     if (Math.abs(c.g.position.x - p.x) < 1 && Math.abs(c.g.position.y - p.y - 1) < 1.3) { drop(c); p.got++; window.NoamCoins?.add(1); }
@@ -188,21 +264,21 @@ function step(dt) {
       if (p.vy < 0 && p.y > .3) { drop(f); p.vy = 8; } else hurt(); // קפיצה על סרטן מביסה אותו
     }
   }
-  if (p.x > ARENA && boss.hp > 0) {
+  if (p.x > L.arena && boss.hp > 0) {
     const b = boss.g.position; boss.t += dt; boss.shot -= dt;
-    b.x = END - 5 + Math.sin(boss.t * .8) * 4;
+    b.x = L.end - 5 + Math.sin(boss.t * .8) * 4;
     boss.vy -= 20 * dt; b.y += boss.vy * dt;
     if (b.y <= 0) { b.y = 0; boss.vy = boss.t % 4 < dt * 1.5 ? 9 : 0; }
-    if (boss.shot <= 0) { boss.shot = boss.hp < BOSS_HP / 2 ? 1.2 : 1.8; shoot(b.x - 2, .7, -7, false); }
+    if (boss.shot <= 0) { boss.shot = boss.hp < L.hp / 2 ? 1.2 : 1.8; shoot(b.x - 2, .7, -7, false); }
     if (Math.abs(b.x - p.x) < 2.2 && p.y < b.y + 2.6 && p.y + 2 > b.y) hurt();
   }
   for (const s of shots) {
-    const q = s.g.position; q.x += s.vx * dt; s.life -= dt;
+    const q = s.g.position; q.x += s.vx * dt; if (s.mine) s.g.rotation.z -= 14 * Math.sign(s.vx) * dt; s.life -= dt;
     if (s.life <= 0) { drop(s); continue; }
     if (!s.mine) { if (Math.abs(q.x - p.x) < .8 && q.y > p.y - .2 && q.y < p.y + 2.2) { drop(s); hurt(); } continue; }
     const f = foes.find(f => !f.dead && Math.abs(f.g.position.x - q.x) < .8 && q.y < 1.6);
     if (f) { drop(s); f.hp -= p.d.power; if (f.hp <= 0) drop(f); }
-    else if (p.x > ARENA && boss.hp > 0 && Math.abs(boss.g.position.x - q.x) < 1.7 && q.y > boss.g.position.y && q.y < boss.g.position.y + 3.2) {
+    else if (p.x > L.arena && boss.hp > 0 && Math.abs(boss.g.position.x - q.x) < 1.7 && q.y > boss.g.position.y && q.y < boss.g.position.y + 3.2) {
       drop(s); boss.hp -= p.d.power; if (boss.hp <= 0) { scene.remove(boss.g); finish(true); }
     }
   }
@@ -219,7 +295,7 @@ function frame(now) {
   if (playing) step(dt);
   hero.position.set(p.x, p.y, 0); hero.rotation.y = p.dir > 0 ? -.25 : Math.PI + .25;
   hero.visible = !(playing && p.safe > 0 && Math.floor(now / 90) % 2);
-  sky.lerp(tint.set(ZONES.filter(z => z[0] <= p.x).pop()[2]), .04); scene.fog.color.copy(sky);
+  sky.lerp(tint.set(L.zones.filter(z => z[0] <= p.x).pop()[2]), .04); scene.fog.color.copy(sky);
   const far = Math.min(25, Math.max(13, 15 / cam.aspect)), ahead = cam.aspect < 1 ? 3.5 : 2.5;
   cam.position.set(p.x + ahead, 4.5, far); cam.lookAt(p.x + ahead, 1.8, 0);
   renderer.render(scene, cam); requestAnimationFrame(frame);
@@ -236,14 +312,11 @@ document.querySelectorAll('#touch button').forEach(b => {
   b.onpointerup = b.onpointercancel = b.onpointerleave = () => press(b.dataset.k, false);
   b.oncontextmenu = e => e.preventDefault();
 });
-for (const id in DRAGONS) {
-  const b = document.createElement('button');
-  b.innerHTML = `${DRAGONS[id].name}<br><small>${DRAGONS[id].info}</small>`; b.className = id === pick ? 'on' : '';
-  b.onclick = () => { pick = id; [...$('dragons').children].forEach(c => c.className = c === b ? 'on' : ''); };
-  $('dragons').append(b);
-}
+$('take').onclick = () => afterWin(true);
+$('keep').onclick = () => afterWin(false);
 $('go').onclick = () => { $('go').blur(); start(); };
-start(); playing = false; $('panel').style.display = 'flex'; hud();
+start(); playing = false; hud();
+menu('איי הדרקונים 🐉', 'מוצאים את הפטיש, מנצחים את הבוס בסוף האי וזוכים בדרקון.');
 requestAnimationFrame(frame);
 </script>
 </body>
