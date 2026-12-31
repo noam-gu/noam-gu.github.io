@@ -20,7 +20,7 @@
   .row button.on { border-color: #0a7d5a; background: #dcf7ec; }
   .row button:disabled { opacity: .5; cursor: default; }
   #reward { display: none; } #reward button { width: 100%; margin: 5px 0; }
-  #box.won #menu { display: none; } #box.won #reward { display: block; }
+  #box.won #menu, #box.auto #menu { display: none; } #box.won #reward { display: block; }
   #touch button.off { opacity: .35; }
   #go { padding: 12px 36px; border: 0; border-radius: 12px; background: #0a7d5a; color: #fff; font: bold 20px sans-serif; cursor: pointer; }
   #touch { display: none; position: fixed; bottom: 16px; left: 12px; right: 12px; z-index: 2; direction: ltr; justify-content: space-between; pointer-events: none; }
@@ -237,7 +237,12 @@ function finish(won) {
   if (isNew) save.dragons.push(L.gift);
   save.cleared = Math.max(save.cleared, level + 1); store();
   const text = `אספת ${p.got} מטבעות, ועוד 30 בונוס.`;
-  if (!isNew) return menu('ניצחת את הבוס! 🏆', text);
+  if (!isNew) {
+    const next = LEVELS[level + 1];
+    menu('ניצחת את הבוס! 🏆', next ? `${text} ממשיכים אל ${next.name}...` : text);
+    if (next) { $('box').className = 'auto'; setTimeout(() => afterWin(false), 3000); }
+    return;
+  }
   menu('קיבלת דרקון! 🏆', `${d.name} (${d.info}) מצטרף אליך. ${text}`);
   $('box').className = 'won';
 }
@@ -246,8 +251,8 @@ function afterWin(take) {
   const next = level + 1 < LEVELS.length;
   if (take) gear = L.gift;
   if (next) level++;
-  if (take && next) start();
-  else menu(take ? 'הדרקון איתך! 🐉' : 'הדרקון נשמר בתיק 🎒', next ? 'בוחרים עם מה יוצאים לאי הבא.' : 'סיימת את כל האיים שיש בינתיים! אפשר לשחק בהם שוב עם הדרקונים.');
+  if (next) start(); // האי הבא נפתח אוטומטית
+  else menu(take ? 'הדרקון איתך! 🐉' : 'הדרקון נשמר בתיק 🎒', 'סיימת את כל האיים שיש בינתיים! אפשר לשחק בהם שוב עם הדרקונים.');
 }
 function menu(title, msg) {
   $('title').textContent = title; $('msg').textContent = msg; $('box').className = '';
