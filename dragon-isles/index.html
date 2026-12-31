@@ -63,12 +63,14 @@ const FOOT = { color: 0x1fa3a3, jumps: 1, power: 0, hearts: 3 };
 const LEVELS = [
   { name: '🏝️ אי השמש', gift: 'ember', foe: 0xe0457b, boss: [0x4a3f78, 0x9be564], hp: 12, hammer: 7, arena: 118, end: 138,
     ground: [[-8, 28], [31, 58], [61.5, 92], [95, 150]],
-    zones: [[-8, 0xf2d58a, 0x8fd8f5, 'palm'], [31, 0x5fbf5a, 0xa8e6cf, 'pine'], [61.5, 0xb77b5a, 0xffc58f, 'rock'], [95, 0x6d6391, 0x8d86c9, 'rock']],
+    zones: [[-8, 'sand', 0xc3e4f2, 'palm', 0x2f86d0], [31, 'grass', 0xcfe8ea, 'jungle', 0x3a8ccb], [61.5, 'redrock', 0xf6d3a8, 'canyon', 0x5a8fc4], [95, 'coast', 0xf7b27e, 'coast', 0x5b6ba8]], // מצהריים עד שקיעה
+    sun: 0xffe2a8, deep: 0x04456b, shallow: 0x2fb5b0,
     foes: [16, 23, 40, 50, 70, 78, 86, 104],
     coins: [4, 9, 11, 18, 20, 29.5, 35, 37, 45, 54, 59.7, 66, 74, 82, 93.5, 100, 108] },
   { name: '❄️ אי הקרח', gift: 'breeze', foe: 0x3b6fd4, boss: [0x2c7da0, 0xffb3c7], hp: 16, arena: 128, end: 148,
     ground: [[-8, 22], [25.5, 48], [51.5, 70], [73.5, 100], [103.5, 160]],
-    zones: [[-8, 0xeaf6ff, 0xb9e3ff, 'pine'], [25.5, 0xbfe3f2, 0x9cc9f0, 'rock'], [51.5, 0xeaf6ff, 0xd9c8f5, 'pine'], [73.5, 0x9fc4e8, 0x7f9fd8, 'rock'], [103.5, 0x5d79a8, 0x46598c, 'rock']],
+    zones: [[-8, 'snow', 0xd3e6f5, 'fir', 0x3f86cf], [25.5, 'snow', 0xc8def2, 'icerock', 0x3a7cc6], [51.5, 'snow', 0xe6dcea, 'fir', 0x5a86c8], [73.5, 'snow', 0xf0d3cf, 'icerock', 0x5f7fc0], [103.5, 'snow', 0xe0b9c8, 'icerock', 0x4a5fa6]],
+    ice: true, sun: 0xfff0dc, deep: 0x06293d, shallow: 0x2a7f95,
     foes: [12, 18, 33, 41, 60, 82, 90, 111, 118],
     coins: [5, 7, 15, 23.7, 30, 37, 44, 49.7, 56, 64, 71.7, 78, 86, 94, 101.7, 108, 122] },
   { name: '🌋 אי הלבה', gift: 'boulder', foe: 0xff8a1f, boss: ['basalt', 0xffa552], hp: 20, arena: 140, end: 160, lava: true,
@@ -98,10 +100,12 @@ const GEO = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometr
 const mats = {};
 /* ---- לבה ובזלת: שיידרים עם רעש, בלי קובצי תמונה ---- */
 const T = { value: 0 };
+const NATURE = { zen: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, deep: { value: new THREE.Color() }, shallow: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, .15, -1) } };
 const molten = body => new THREE.ShaderMaterial({
-  uniforms: { T, sky: { value: sky } },
-  vertexShader: `varying vec3 W, N; void main() { vec4 w = modelMatrix * vec4(position, 1.); W = w.xyz; N = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `uniform float T; uniform vec3 sky; varying vec3 W, N;
+  uniforms: { T, sky: { value: sky }, ...NATURE },
+  vertexShader: `varying vec3 W, N, P; void main() { P = position; vec4 w = modelMatrix * vec4(position, 1.); W = w.xyz; N = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `uniform float T; uniform vec3 sky, zen, sunCol, deep, shallow, sunDir; varying vec3 W, N, P;
+    vec3 air(vec3 d) { float s = max(dot(d, sunDir), 0.); return mix(sky, zen, pow(clamp(d.y * 2.1, 0., 1.), .75)) + sunCol * (pow(s, 260.) * .5 + pow(s, 24.) * .22); }
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
     float fbm(vec2 p) { float v = 0., a = .53; for (int i = 0; i < 4; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return v; }
@@ -133,6 +137,115 @@ function part(parent, geo, color, x, y, z, sx = 1, sy = sx, sz = sx) {
 }
 function eyes(g, x, y, z, s) { for (const k of [-1, 1]) { part(g, 'ball', 0xffffff, x, y, z * k, s); part(g, 'ball', 0x111111, x + s * .35, y, z * k, s * .5); } }
 
+/* ---- טבע: שמיים, ים, קרקע והרים ---- */
+mats.air = molten(`vec3 d = normalize(W - cameraPosition); c = air(d); float s = dot(d, sunDir);
+  vec2 q = vec2(atan(d.x, -d.z) * 5. + T * .006, d.y * 15.); float n = fbm(q + .6 * fbm(q * 2.)), k = smoothstep(.5, .78, n) * smoothstep(.015, .09, d.y);
+  c = mix(c, mix(sky * .82, vec3(1.) + sunCol * .15, smoothstep(.45, .8, n + d.y * .5)), k * .85);
+  c += sunCol * smoothstep(.99925, .9996, s) * 2.5;`);
+mats.air.side = THREE.BackSide; mats.air.depthWrite = false;
+mats.ocean = molten(`vec3 V = W - cameraPosition; float D = length(V); V /= D; vec2 q = W.xz;
+  #define wave(p) (noise((p) * .5 + vec2(T * .3, T * .22)) * .6 + noise((p) * vec2(1.1, 1.6) - vec2(T * .5, -T * .35)) * .28 + noise((p) * 3.4 + T * .8) * .11)
+  float h = wave(q), e = .12, amp = 3.2 / (1. + D * .035);
+  vec3 n = normalize(vec3((h - wave(q + vec2(e, 0.))) * amp, 1., (h - wave(q + vec2(0., e))) * amp)), R = reflect(V, n); R.y = abs(R.y);
+  float shore = abs(q.y) + 2.5 * fbm(q * .3), fres = .03 + .8 * pow(1. - max(dot(-V, n), 0.), 4.);
+  c = mix(shallow, deep, smoothstep(6., 24., shore)) * (.75 + h * .55); c = mix(c, air(R), fres);
+  float g = max(dot(R, sunDir), 0.); c += sunCol * (pow(g, 420.) * 5. + pow(g, 60.) * .45);
+  float edge = abs(q.y) - 5.1 - .45 * sin(T * .8 + noise(q * vec2(.4, 0.)) * 6.);
+  c = mix(c, vec3(.92, .97, 1.), smoothstep(.75, 0., abs(edge)) * smoothstep(.35, .62, fbm(q * 2.2 + T * .15)) * .85);
+  c = mix(c, sky, smoothstep(60., 150., D) * .75);`);
+const v3 = a => `vec3(${a.map(x => x.toFixed(3)).join(',')})`;
+const earth = (a, b, side1, side2, extra = '') => molten(`vec2 q = vec2(W.x, W.z - W.y); float g = fbm(q * 2.8), big = fbm(q * .45);
+  c = mix(${v3(a)}, ${v3(b)}, smoothstep(.25, .75, g)) * (.72 + .55 * big); c *= 1. + .16 * (hash(floor(q * 38.)) - .5);
+  float cliff = 1. - smoothstep(.15, .45, N.y), st = fbm(vec2(flat2().x * .7, W.y * 3.6)); vec3 r = mix(${v3(side1)}, ${v3(side2)}, st) * (.7 + .5 * fbm(flat2() * 3.));
+  c = mix(c, r, cliff); c *= .72 + .32 * max(N.y, 0.) + .12 * max(N.z, 0.); ${extra} c = mix(c, sky, fog * .6);`);
+const wet = `c *= mix(.55, 1., smoothstep(-1.05, -.55, W.y + .2 * noise(q)));`;
+mats.sand = earth([.78, .58, .35], [.95, .77, .52], [.42, .27, .14], [.72, .5, .29], `c *= 1. + .07 * sin(W.x * 3. + q.y * 7. + 5. * big) * (1. - cliff); ${wet}`);
+mats.grass = earth([.05, .16, .025], [.2, .36, .06], [.12, .055, .025], [.3, .15, .07], `c *= .8 + .45 * noise(q * vec2(34., 9.)); c = mix(c, vec3(.3, .17, .08) * (.7 + .5 * g), smoothstep(-.35, -.8, W.y)); ${wet}`);
+mats.redrock = earth([.42, .16, .07], [.66, .32, .15], [.3, .09, .04], [.62, .28, .13], `c = mix(c, vec3(.13, .22, .05), smoothstep(.55, .68, fbm(q * .8 + 4.)) * (1. - cliff) * .8); ${wet}`);
+mats.coast = earth([.09, .075, .075], [.24, .19, .17], [.05, .042, .045], [.17, .13, .12], `c = mix(c, vec3(.12, .2, .05), smoothstep(.58, .7, fbm(q * .9)) * (1. - cliff) * .7); ${wet}`);
+mats.snow = earth([.68, .79, .93], [.96, .97, 1.], [.08, .32, .5], [.62, .86, .96], `c *= 1. + .05 * sin(q.y * 4. + big * 9.); c = mix(c, vec3(.2, .52, .68) * (.7 + .7 * st), smoothstep(-.45, -.95, W.y) * (1. - cliff) * .8);
+  float tw = hash(floor(W.xz * 24.)); c += step(.992, tw) * (.5 + .5 * sin(T * 2. + tw * 900.)) * .5 * (1. - cliff);`);
+mats.icerock = molten(`float g = fbm(flat2() * 2.2); c = mix(vec3(.07, .085, .11), vec3(.27, .3, .35), g) * (.65 + .5 * max(dot(N, vec3(-.4, .5, .7)), 0.));
+  c = mix(c, mix(vec3(.6, .74, .93), vec3(1.), max(dot(N, vec3(-.3, .8, .5)), 0.)), smoothstep(.22, .42, N.y * .35 + normalize(P).y * .55 + (g - .5) * .5)); c = mix(c, sky, fog * .6);`);
+mats.alps = molten(`float g = fbm(P.xz * .9 + P.y * .35), lit = max(dot(N, normalize(vec3(.75, .45, .45))), 0.);
+  c = mix(vec3(.05, .065, .1), vec3(.27, .27, .3), g * (.35 + lit)); vec3 s = mix(vec3(.3, .45, .74), vec3(1., .97, .93), smoothstep(.1, .75, lit));
+  c = mix(c, s, smoothstep(.36, .56, N.y + (g - .5) * .55 + P.y * .008)); float wood = smoothstep(3.2, 1., P.y + (fbm(P.xz * 1.7) - .5) * 4.);
+  c = mix(c, mix(vec3(.025, .06, .06), vec3(.4, .5, .6), step(.62, noise(P.xz * 6.)) * .6), wood * .85); c = mix(c, sky, .2 + .35 * smoothstep(9., -2., P.y));`);
+mats.hawaii = molten(`float g = fbm(P.xz * 1.1 + P.y * .5), lit = max(dot(N, normalize(vec3(.8, .4, .5))), 0.);
+  c = mix(vec3(.012, .06, .03), vec3(.2, .36, .07), smoothstep(.05, .8, lit) * (.6 + .7 * g)); c = mix(c, vec3(.2, .09, .045) * (.5 + lit), smoothstep(.5, .3, N.y + (g - .5) * .4) * .55);
+  c = mix(c, sky, .22 + .3 * smoothstep(7., -2., P.y));`);
+
+const rnd = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = t => t * t * (3 - 2 * t), f = s(x - i), g = s(y - j), h = (a, b) => rnd(a * 1.31 + b * 57.7); return (h(i, j) * (1 - f) + h(i + 1, j) * f) * (1 - g) + (h(i, j + 1) * (1 - f) + h(i + 1, j + 1) * f) * g; };
+const ridge = (x, y) => { let v = 0, a = .55; for (let o = 0; o < 5; o++) { v += a * (1 - Math.abs(2 * vnoise(x, y) - 1)) ** 2; [x, y] = [x * 1.7 + y * 1.1 + 5, y * 1.7 - x * 1.1 + 3]; a *= .48; } return v; };
+function range(mat, height) { // רכס הרים אמיתי משדה גבהים
+  const geo = new THREE.PlaneGeometry(200, 52, 200, 48).rotateX(-Math.PI / 2), a = geo.attributes.position;
+  for (let i = 0; i < a.count; i++) { const x = a.getX(i), z = a.getZ(i); a.setY(i, height(x, z, Math.max(0, 1 - (z / 26) ** 2))); }
+  geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mats[mat]); m.position.z = -58; scene.add(m); return m;
+}
+const alps = range('alps', (x, z, e) => -3 + e ** .6 * (4 + 21 * ridge(x * .055 + 3, z * .06) ** 1.4) * (1 - .6 * Math.exp(-(((x - 19) / 11) ** 2))));
+const hawaii = range('hawaii', (x, z, e) => { const k = Math.exp(-(((x + 27) / 19) ** 2)) + .45 * Math.exp(-(((x - 62) / 16) ** 2)); return -3 + e ** .7 * k * (8 + 11 * ridge(x * .07 + 1, z * .05) + 2.2 * ridge(x * .33, z * .08)); });
+const dome = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 24), mats.air); dome.renderOrder = -1; dome.frustumCulled = false; scene.add(dome);
+
+/* ---- צמחייה וסלעים: גאומטריה משותפת לכל העצים ---- */
+function soup(build) { // build(tri) אוסף משולשים צבועים לגאומטריה אחת
+  const pos = [], col = [], geo = new THREE.BufferGeometry();
+  build((a, b, c, ca, cb = ca, cc = cb) => { pos.push(...a, ...b, ...c); col.push(...ca, ...cb, ...cc); });
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); return geo;
+}
+mats.leaf = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .65 });
+GEO.crown = soup(tri => {
+  for (let f = 0; f < 13; f++) {
+    const az = f / 13 * 6.283 + rnd(f) * .3, len = 1.9 + rnd(f + 40) * .6, up = .5 + rnd(f + 80) * 1.1, cx = Math.cos(az), cz = Math.sin(az), shade = .75 + rnd(f + 9) * .5;
+    const at = t => [cx * len * t, up * t - (1.25 + up * .8) * t * t, cz * len * t];
+    for (let i = 0; i < 24; i++) for (const k of [-1, 1]) {
+      const t = .06 + i / 24 * .94, p = at(t), n = at(Math.min(1, t + .05)), l = .68 * Math.sin(Math.PI * (.14 + .8 * t)) ** .7;
+      tri(p, n, [p[0] - cz * k * l * .8 + cx * l * .5, p[1] - l * (.35 + t * .35), p[2] + cx * k * l * .8 + cz * l * .5], [.05 * shade, .17 * shade, .02], [.05 * shade, .17 * shade, .02], [.24 * shade, .4 * shade, .06]);
+    }
+  }
+});
+GEO.trunk = (() => { const c = new THREE.QuadraticBezierCurve3(new THREE.Vector3(), new THREE.Vector3(.1, 1.9, 0), new THREE.Vector3(.85, 3.7, 0)), g = new THREE.TubeGeometry(c, 44, 1, 9), a = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < a.count; i++) { const r = Math.floor(i / 10), t = r / 44, m = c.getPointAt(t), w = .1 + .1 * (1 - t) ** 2 + (r % 3 ? 0 : .018); v.fromBufferAttribute(a, i).sub(m).multiplyScalar(w).add(m); a.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; })();
+GEO.leaves = soup(tri => {
+  const clumps = Array.from({ length: 9 }, (_, i) => [(rnd(i) - .5) * 2.3, 2.5 + rnd(i + 20) * 1.5, (rnd(i + 50) - .5) * 1.4, .55 + rnd(i + 70) * .35]);
+  for (let i = 0; i < 2600; i++) {
+    const [x, y, z, r] = clumps[i % 9], a = rnd(i + .3) * 6.283, u = rnd(i + .7) * 2 - 1, q = Math.sqrt(1 - u * u), R = r * (.8 + rnd(i + .9) * .3), p = [x + Math.cos(a) * q * R, y + u * R, z + Math.sin(a) * q * R], s = .2, j = k => (rnd(i * 3 + k) - .5) * s * 1.6, b = (.45 + .55 * (u * .5 + .5)) * (.7 + rnd(i + .5) * .6), c = [.1 * b, .3 * b, .045 * b];
+    tri(p, [p[0] + j(1) + s * .6, p[1] + j(2), p[2] + j(3)], [p[0] + j(4), p[1] + j(5) - s * .5, p[2] + j(6)], c, c, [.2 * b, .42 * b, .07 * b]);
+  }
+});
+GEO.fir = soup(tri => {
+  for (let l = 0; l < 11; l++) for (let b = 0; b < 17; b++) {
+    const f = l / 10, y = .7 + f * 3.5, R = (1.35 * (1 - f) + .16) * (.8 + rnd(l * 20 + b) * .35), a = b / 17 * 6.283 + l * .7, w = .24, drop = .22 + .4 * (1 - f), d = .6 + rnd(b + l * 7) * .5;
+    const at = (r, da, h) => [Math.cos(a + da) * r, y + h, Math.sin(a + da) * r], g = [.02 * d, .085 * d, .05 * d];
+    tri(at(R * .15, -w * 2, .3), at(R * .15, w * 2, .3), at(R, 0, -drop), g, g, [.05 * d, .16 * d, .09 * d]); tri(at(R * .6, -w * .8, -drop * .35), at(R * .6, w * .8, -drop * .35), at(R * .85, 0, -drop - .16), g);
+    if (rnd(l * 31 + b * 3) < .85) tri(at(R * .15, -w * 1.7, .37), at(R * .15, w * 1.7, .37), at(R * .86, 0, -drop * .72 + .05), [.8, .87, .96], [.93, .96, 1], [1, 1, 1]);
+  }
+});
+GEO.stone = (() => { const g = new THREE.IcosahedronGeometry(.5, 4), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const [x, y, z] = [a.getX(i), a.getY(i), a.getZ(i)], k = .72 + .62 * ridge(x * 1.7 + z * .8 + 5, y * 1.8 + z * 1.2 + 9); a.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; })();
+GEO.slab = new THREE.BoxGeometry(1, 1, 1); { const a = GEO.slab.attributes.position; for (let i = 0; i < a.count; i++) if (a.getY(i) < 0) a.setZ(i, a.getZ(i) * 2.25); GEO.slab.computeVertexNormals(); }
+const shadeMat = new THREE.MeshBasicMaterial({ color: 0x000814, transparent: true, opacity: .42, depthWrite: false });
+const shadow = (parent, x, z, s, y = .03) => { const m = new THREE.Mesh(GEO.quad ||= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadeMat); m.position.set(x, y, z); m.scale.set(s, 1, s * .6); parent.add(m); return m; };
+let crowns = [];
+function palm(x, z, s, turn) {
+  const g = new THREE.Group(); g.position.set(x, -.05, z); g.scale.setScalar(s); g.rotation.y = turn; world.add(g); shadow(world, x, z, 2.6 * s);
+  part(g, 'trunk', 0x8b6f52, 0, 0, 0); const c = part(g, 'crown', 'leaf', .85, 3.7, 0); crowns.push(c);
+  for (let i = 0; i < 4; i++) part(g, 'ball', 0x5a3a1c, .85 + Math.cos(i * 1.7) * .17, 3.55, Math.sin(i * 1.7) * .17, .24);
+}
+function plant(deco, x, n) { // עיצוב נקודה אחת לאורך השביל
+  const r = k => rnd(n * 7 + k), fern = (dx, s) => { const c = part(world, 'crown', 'leaf', x + dx, .12, -2.3 - r(5) * .8, s, s * 1.1, s); c.rotation.y = r(6) * 6; };
+  if (deco === 'palm') { palm(x, -2.6 - r(1) * .6, .95 + r(2) * .4, r(3) * 6.28); if (r(4) > .45) palm(x + 1.1, -3, .7 + r(5) * .3, r(6) * 6.28); if (r(7) > .4) part(world, 'stone', 'coast', x + 2.6, .05, -2.9, .9, .6, .8); fern(-1.4, .28); }
+  else if (deco === 'jungle') {
+    if (n % 3 === 1) palm(x, -3, 1.25, r(3) * 6.28);
+    else { const s = 1 + r(1) * .35; shadow(world, x, -2.8, 3.4); part(world, 'column', 0x4a3324, x, 1.1 * s, -2.9, .26, 2.5 * s, .26); const c = part(world, 'leaves', 'leaf', x, -.1, -2.9, s); c.rotation.y = r(2) * 6; part(world, 'ball', 0x0f3512, x, 3.1 * s, -2.95, 2 * s, 1.3 * s, 1.2 * s); }
+    fern(1.5, .42); fern(2.7, .33); fern(-1.1, .36);
+    for (let i = 0; i < 4; i++) part(world, 'ball', i % 2 ? 0xff3f6e : 0xffc21a, x + 1 + i * .55, .3 + r(i) * .35, -2.1 - r(i + 3) * .5, .13);
+  } else if (deco === 'icerock' || deco === 'canyon' || deco === 'coast') {
+    const m = deco === 'canyon' ? 'redrock' : deco, h = 1.6 + r(1) * 2.2; shadow(world, x, -2.7, 3);
+    part(world, 'stone', m, x, h * .3, -2.9, 2.2 + r(2), h * 1.5, 1.7).rotation.y = r(3) * 6; part(world, 'stone', m, x + 1.6, .25, -2.6, 1.4, 1.2, 1.2).rotation.y = r(4) * 6;
+    if (deco === 'icerock') { if (n % 2) plant('fir', x + 2.6, n + 50); } else { fern(-1.5, .34); if (n % 3 === 0) palm(x + 2.6, -3, .85, r(6) * 6.28); }
+  } else if (deco === 'fir') for (const [dx, dz, s] of [[0, -2.7, 1.05 + r(1) * .35], [1.35, -3.1, .7 + r(2) * .3], [-1.2, -3, .5 + r(3) * .25]]) {
+    shadow(world, x + dx, dz, 2.4 * s); part(world, 'column', 0x3b2a20, x + dx, .5 * s, dz, .2 * s, 1.2 * s, .2 * s); part(world, 'fir', 'leaf', x + dx, 0, dz, s).rotation.y = r(dx + 4) * 6;
+  }
+}
 /* ---- רקע הר הגעש: הר, זוהר, עשן וגיצים ---- */
 const backdrop = new THREE.Group(); scene.add(backdrop);
 const cone = new THREE.Mesh(new THREE.LatheGeometry(Array.from({ length: 25 }, (_, i) => new THREE.Vector2(3 + 23 * (1 - i / 24) ** 1.9, i / 24 * 21)), 72), mats.volcano);
@@ -145,6 +258,19 @@ const glow = puff(0xff5a14, 20, .7, true); glow.position.set(0, 17.5, -40);
 const sparks = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 330 }, () => Math.random()), 3)), new THREE.PointsMaterial({ map: puffTex, color: 0xff9a3c, size: .2, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
 sparks.frustumCulled = false; backdrop.add(sparks);
 const seeds = sparks.geometry.attributes.position.array.slice();
+const flakes = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(1200), 3)), new THREE.PointsMaterial({ map: puffTex, color: 0xffffff, size: .16, transparent: true, depthWrite: false, fog: false }));
+flakes.frustumCulled = false; scene.add(flakes);
+const heroShade = shadow(scene, 0, 0, 2.6, .04); shadeMat.map = puffTex;
+function animateNature(now) {
+  const on = !L.lava, z = L.zones.filter(z => z[0] <= p.x).pop(); dome.visible = on; alps.visible = flakes.visible = !!L.ice; hawaii.visible = on && !L.ice;
+  heroShade.position.x = p.x; heroShade.visible = onGround(p.x) && p.y >= 0; heroShade.scale.x = (gear in DRAGONS ? 4 : 1.5) / (1 + p.y * .3);
+  if (!on) return;
+  T.value = now / 1000 % 1000; NATURE.zen.value.lerp(tint.set(z[4]), .04);
+  NATURE.sunDir.value.set(.3 * Math.min(1, cam.aspect * .8), cam.aspect < 1 ? .2 : .125, -1).normalize(); dome.position.copy(cam.position);
+  alps.position.x = hawaii.position.x = p.x * .94 + (cam.aspect < 1 ? 16 : 0);
+  crowns.forEach((c, i) => { c.rotation.z = Math.sin(T.value * 1.1 + i) * .04; c.rotation.x = Math.sin(T.value * .8 + i * 2) * .03; });
+  if (L.ice) { const a = flakes.geometry.attributes.position; for (let i = 0; i < a.count; i++) a.setXYZ(i, p.x + 3 + (((rnd(i) * 34 - p.x + Math.sin(T.value * .6 + i) * .6) % 34 + 34) % 34 - 17), 11 - (rnd(i + .4) * 13 + T.value * (.7 + rnd(i + .6))) % 13, rnd(i + .8) * 13 - 6); a.needsUpdate = true; }
+}
 function animateLava(now) {
   if (!(backdrop.visible = !!L.lava)) return;
   T.value = now / 1000 % 1000;
@@ -157,13 +283,16 @@ function animateLava(now) {
   a.needsUpdate = true;
 }
 /* ---- בניית האי ---- */
+let quality = 2;
 const world = new THREE.Group(); scene.add(world);
 function buildWorld() {
   world.clear(); sky.set(L.zones[0][2]);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, L.lava ? 1.25 : 2)); // השיידר של הלבה כבד יותר, אז חוסכים בטלפונים
+  quality = Math.min(quality, devicePixelRatio, L.lava ? 1.25 : 1.5); renderer.setPixelRatio(quality); // השיידר של הלבה כבד יותר, אז חוסכים בטלפונים
+  crowns = []; if (!L.lava) { NATURE.zen.value.set(L.zones[0][4]); NATURE.sunCol.value.set(L.sun); NATURE.deep.value.set(L.deep); NATURE.shallow.value.set(L.shallow); }
   hemi.color.set(L.lava ? 0xffc4a0 : 0xffffff); hemi.groundColor.set(L.lava ? 0xff4a12 : 0x77806a); hemi.intensity = 2;
   sun.color.set(L.lava ? 0xffd0a8 : 0xffffff);
-  part(world, 'box', L.lava ? 'lava' : 0x2f9fd0, 70, L.lava ? -2.6 : -3.5, 0, 300, .5, 120);
+  part(world, 'box', L.lava ? 'lava' : 'ocean', 70, L.lava ? -2.6 : -1.25, 0, L.lava ? 300 : 460, .5, L.lava ? 120 : 280);
+  if (L.ice) for (let i = 0; i < 70; i++) { const f = part(world, 'stone', 'snow', rnd(i) * 200 - 20, -1, i % 5 ? -8 - rnd(i + 9) * 22 : 8 + rnd(i + 9) * 4, 1.5 + rnd(i + 3) * 4, .7 + rnd(i + 5) * (i % 6 ? .5 : 3), 1.2 + rnd(i + 7) * 2); f.rotation.y = rnd(i + 2) * 6; }
   if (L.lava) L.ground.slice(1).forEach(([a], i) => { // מפל לבה מאחורי כל בור
     const mid = (a + L.ground[i][1]) / 2;
     [2.6, 4.4, 6.3, 5.2, 6.8, 4.9, 3.1].forEach((h, j) => part(world, 'column', 'basalt', mid + (j - 3) * 1.05, (h - 3) / 2, -5 - (j % 2) * .4, 1.35, h + 3, 1.35));
@@ -172,7 +301,7 @@ function buildWorld() {
   });
   L.ground.forEach(([a, b], i) => {
     const [, color, , deco] = L.zones[i];
-    part(world, 'box', color, (a + b) / 2, -1.5, 0, b - a, 3, 7);
+    part(world, L.lava ? 'box' : 'slab', color, (a + b) / 2, -1.5, 0, b - a, 3, 7);
     for (let x = a + 2; x < b - 1; x += 5) {
       if (deco === 'lava') { // עמודי בזלת וסלעים
         const h = 1.4 + (x * 7.3 % 3);
@@ -180,9 +309,7 @@ function buildWorld() {
         if (x % 2 < 1) part(world, 'ball', 'basalt', x + 2.4, .1, -2.5, 1.3, .9, 1);
         continue;
       }
-      if (deco === 'rock') { part(world, 'cone', i % 2 ? 0x51487a : 0x9a5f45, x, 1.5, -2.8, 2, 3 + x % 3, 1.5); continue; }
-      const palm = deco === 'palm';
-      part(world, 'box', 0x8a5a35, x, 1.2, -2.7, .35, 2.4, .35); part(world, palm ? 'ball' : 'cone', 0x2f9a55, x, 3, -2.7, 2.2, palm ? 1.4 : 3, 2.2);
+      plant(deco, x, Math.round(x));
     }
   });
 }
@@ -270,7 +397,7 @@ function makeCrab(x) {
   const g = new THREE.Group(); g.position.set(x, 0, 0); scene.add(g);
   part(g, 'ball', L.foe, 0, .45, 0, 1, .7, .9); eyes(g, -.2, .85, .2, .22);
   for (const z of [-.55, .55]) part(g, 'ball', L.foe, -.4, .4, z, .4);
-  return { g, home: x, hp: 2, t: x };
+  shadow(g, 0, 0, 1.8); return { g, home: x, hp: 2, t: x };
 }
 function makeBoss() { // יצור עגלגל וידידותי, פניו מופנות חצי אל השחקן וחצי אל המצלמה
   const g = new THREE.Group(); g.position.set(L.end - 5, 0, 0); scene.add(g);
@@ -423,9 +550,11 @@ function step(dt) {
   wings.forEach((w, i) => w.rotation.x = (i ? 1 : -1) * (p.y > 0 ? .8 + Math.sin(performance.now() / 60) * .5 : .5 + Math.sin(performance.now() / 400) * .08));
   hud();
 }
-let last = performance.now();
+let last = performance.now(), slow = 0, count = 0;
 const tint = new THREE.Color();
 function frame(now) {
+  slow += Math.min(200, now - last); // מכשיר איטי? מורידים רזולוציה עד שהמשחק חלק
+  if (++count === 45) { if (slow / count > 24 && quality > .5) renderer.setPixelRatio(quality = Math.max(.5, quality * .78)); slow = count = 0; }
   const dt = Math.min(.033, (now - last) / 1000); last = now;
   if (playing) step(dt);
   hero.position.set(p.x, p.y, 0); hero.rotation.y = p.dir > 0 ? -.25 : Math.PI + .25;
@@ -433,7 +562,7 @@ function frame(now) {
   sky.lerp(tint.set(L.zones.filter(z => z[0] <= p.x).pop()[2]), .04); scene.fog.color.copy(sky);
   const far = Math.min(25, Math.max(13, 15 / cam.aspect)), ahead = cam.aspect < 1 ? 3.5 : 2.5;
   cam.position.set(p.x + ahead, 4.5, far); cam.lookAt(p.x + ahead, 1.8, 0);
-  animateLava(now);
+  animateLava(now); animateNature(now);
   renderer.render(scene, cam); requestAnimationFrame(frame);
 }
 
