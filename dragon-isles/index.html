@@ -55,9 +55,9 @@ const $ = id => document.getElementById(id);
 
 /* ---- נתוני האי: קל לשנות ולהוסיף ---- */
 const DRAGONS = {
-  ember: { name: '🔥 גחלת', info: 'ירייה חזקה', color: 0xff6b3d, jumps: 1, power: 2, hearts: 3 },
-  breeze: { name: '🌪️ משב', info: 'קפיצה כפולה', color: 0x7a6bff, jumps: 2, power: 1, hearts: 3 },
-  boulder: { name: '🪨 סלע', info: '5 לבבות', color: 0x3fae7a, jumps: 1, power: 1, hearts: 5 },
+  ember: { name: '🔥 גחלת', info: 'ירייה חזקה', color: 0xd8432b, wing: 0xffa53d, belly: 0xffd08a, bulk: 1, span: 1, jumps: 1, power: 2, hearts: 3 },
+  breeze: { name: '🌪️ משב', info: 'קפיצה כפולה', color: 0x5b4fd6, wing: 0x8fe3f5, belly: 0xd9d4ff, bulk: .82, span: 1.25, jumps: 2, power: 1, hearts: 3 },
+  boulder: { name: '🪨 סלע', info: '5 לבבות', color: 0x3a7d5c, wing: 0xb59a5b, belly: 0xd8cf9a, bulk: 1.22, span: .85, jumps: 1, power: 1, hearts: 5 },
 };
 const FOOT = { color: 0x1fa3a3, jumps: 1, power: 0, hearts: 3 };
 const LEVELS = [
@@ -121,21 +121,66 @@ function makeHammer(parent, x, y, z, s) {
   part(g, 'box', 0x8a5a35, 0, 0, 0, .16, 1.1, .16); part(g, 'box', 0x35c4c4, 0, .55, 0, .85, .45, .45); part(g, 'box', 0xffd23f, 0, .55, 0, .2, .5, .5);
   return g;
 }
+/* ---- דרקון: גוף אחד מתפתל מקצה הזנב עד הראש, כנפי עור, קוצים, קרניים וטפרים ---- */
+const SPINE = new THREE.CatmullRomCurve3([[-2.5, 1.35], [-2.05, .75], [-1.4, .55], [-.7, .85], [0, .95], [.6, 1.1], [.88, 1.6], [1.2, 2.1]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+const girth = (t, bulk) => (t < .55 ? .04 + .36 * Math.sin(t / .55 * Math.PI / 2) ** 1.6 : .2 + .2 * Math.cos((t - .55) / .45 * Math.PI / 2)) * bulk;
+function serpent(color, bulk, low) {
+  const N = 40, geo = new THREE.TubeGeometry(SPINE, N, 1, 10), pos = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.floor(i / 11) / N, c = SPINE.getPointAt(t), d = SPINE.getTangentAt(t), g = girth(t, bulk);
+    v.fromBufferAttribute(pos, i).sub(c).multiplyScalar(g * (low ? .9 : 1)).add(c);
+    if (low) { v.x += d.y * g * .2; v.y -= d.x * g * .2; }
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: .6, flatShading: true }));
+}
+function bone(parent, color, x1, y1, x2, y2, w) {
+  part(parent, 'box', color, (x1 + x2) / 2, (y1 + y2) / 2, 0, w, Math.hypot(x2 - x1, y2 - y1), w).rotation.z = Math.atan2(x1 - x2, y2 - y1);
+}
+function buildDragon({ color, wing, belly, bulk, span }) {
+  const horn = 0xfff3d0;
+  hero.add(serpent(color, bulk), serpent(belly, bulk, true));
+  for (let t = .08; t < .97; t += .055) { // קוצים לאורך הגב, עם רווח לרוכב
+    if (t > .47 && t < .7) continue;
+    const c = SPINE.getPointAt(t), d = SPINE.getTangentAt(t), g = girth(t, bulk), h = .16 + g * .6;
+    part(hero, 'cone', wing, c.x - d.y * (g + h * .3), c.y + d.x * (g + h * .3), 0, .2, h, .09).rotation.z = Math.atan2(d.y, d.x) + .35;
+  }
+  part(hero, 'cone', wing, -2.6, 1.5, 0, .42, .5, .12).rotation.z = .5; // קצה הזנב
+  const head = new THREE.Group(); head.position.set(1.28, 2.2, 0); head.rotation.z = -.12; hero.add(head);
+  part(head, 'ball', color, 0, 0, 0, .56, .46, .46);
+  part(head, 'box', color, .36, -.01, 0, .5, .19, .27);
+  part(head, 'ball', color, .6, .03, 0, .2, .23, .29);
+  part(head, 'box', belly, .28, -.2, 0, .5, .09, .23).rotation.z = -.22;
+  for (const k of [-1, 1]) {
+    part(head, 'cone', horn, -.33, .27, .15 * k, .14, .62, .14).rotation.z = 1.05;
+    part(head, 'cone', wing, -.27, -.03, .22 * k, .14, .36, .08).rotation.z = 1.6;
+    part(head, 'ball', 0xffe14d, .14, .09, .19 * k, .16, .13, .1); part(head, 'box', 0x111111, .16, .09, .245 * k, .035, .11, .02);
+    part(head, 'box', color, .13, .18, .19 * k, .26, .06, .12).rotation.z = -.3;
+    part(head, 'ball', 0x111111, .68, .07, .08 * k, .05);
+    for (const x of [.36, .5]) part(head, 'cone', 0xffffff, x, -.13, .1 * k, .05, .1, .05).rotation.z = Math.PI;
+  }
+  for (const k of [-1, 1]) {
+    for (const x of [-.55, .5]) {
+      const leg = new THREE.Group(), back = x < 0; leg.position.set(x, .75, .27 * k * bulk); hero.add(leg); legs.push(leg);
+      part(leg, 'ball', color, 0, -.05, 0, back ? .52 : .36, back ? .6 : .46, .26);
+      bone(leg, color, back ? .1 : 0, -.25, back ? -.08 : .02, -.64, .15);
+      part(leg, 'box', color, .06, -.68, 0, .32, .13, .22);
+      for (const z of [-.07, 0, .07]) part(leg, 'cone', horn, .26, -.7, z, .06, .14, .06).rotation.z = -Math.PI / 2;
+    }
+    const w = new THREE.Group(); w.position.set(-.5, 1.15, .22 * k); w.scale.setScalar(span); hero.add(w); wings.push(w);
+    const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(.12, .85); shape.lineTo(-.35, 1.9);
+    shape.quadraticCurveTo(-.55, 1.35, -1.05, 1.5); shape.quadraticCurveTo(-.95, 1, -1.4, .85); shape.quadraticCurveTo(-.85, .55, -.6, 0);
+    w.add(new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: wing, side: THREE.DoubleSide, roughness: .8 })));
+    for (const [a, b, c, d, e] of [[0, 0, .12, .85, .11], [.12, .85, -.35, 1.9, .07], [.12, .85, -1.05, 1.5, .05], [.12, .85, -1.4, .85, .05]]) bone(w, color, a, b, c, d, e);
+    part(w, 'cone', horn, .16, 1, 0, .1, .26, .1);
+  }
+}
 function buildHero() {
   hero.clear(); legs = []; wings = [];
   const riding = gear in DRAGONS, color = p.d.color;
   if (riding) {
-    part(hero, 'ball', color, 0, .85, 0, 1.6, 1, 1);
-    part(hero, 'ball', 0xffe9b8, .1, .7, 0, 1.3, .8, .9);
-    part(hero, 'ball', color, .95, 1.35, 0, .8, .7, .7);
-    part(hero, 'ball', color, 1.3, 1.22, 0, .5, .35, .5);
-    eyes(hero, 1.1, 1.55, .22, .22);
-    part(hero, 'cone', color, -1, .85, 0, .5, 1.1, .5).rotation.z = 1.7;
-    for (const z of [-.3, .3]) {
-      part(hero, 'cone', 0xfff3d0, .75, 1.8, z * .7, .16, .4, .16);
-      for (const x of [-.4, .4]) legs.push(part(hero, 'box', color, x, .25, z, .28, .5, .28));
-      wings.push(part(hero, 'box', 0xfff3d0, -.35, 1.35, z * 2.2, .7, .08, .9));
-    }
+    buildDragon(p.d);
   } else for (const z of [-.13, .13]) legs.push(part(hero, 'box', 0x34495e, 0, .25, z, .2, .5, .2));
   // הגיבור: שיער סגול, צעיף צהוב ותרמיל
   const kid = new THREE.Group(); kid.position.y = riding ? 0 : -.85; hero.add(kid);
@@ -243,7 +288,7 @@ function step(dt) {
     const seg = L.ground.filter(([a]) => a <= p.x).pop();
     p.x = Math.max(0, seg[1] - 4); p.y = 0; p.vy = 0; p.safe = 0; hurt(); if (!playing) return;
   }
-  if (keys.fire && armed() && p.cool <= 0) { p.cool = .35; shoot(p.x + p.dir, p.y + 1, p.dir * 13, true); }
+  if (keys.fire && armed() && p.cool <= 0) { p.cool = .35; const fly = gear in DRAGONS; shoot(p.x + p.dir * (fly ? 1.6 : 1), p.y + (fly ? 2 : 1), p.dir * 13, true); shots[shots.length - 1].aim = p.y + 1; }
 
   if (p.x > L.arena && !armed() && !hammers.some(h => h.g.position.x > L.arena)) addHammer(L.arena + 2); // תמיד יש דרך לנצח את הבוס
   for (const h of hammers) {
@@ -273,7 +318,7 @@ function step(dt) {
     if (Math.abs(b.x - p.x) < 2.2 && p.y < b.y + 2.6 && p.y + 2 > b.y) hurt();
   }
   for (const s of shots) {
-    const q = s.g.position; q.x += s.vx * dt; if (s.mine) s.g.rotation.z -= 14 * Math.sign(s.vx) * dt; s.life -= dt;
+    const q = s.g.position; q.x += s.vx * dt; if (s.mine) q.y += (s.aim - q.y) * Math.min(1, 18 * dt); if (s.mine) s.g.rotation.z -= 14 * Math.sign(s.vx) * dt; s.life -= dt;
     if (s.life <= 0) { drop(s); continue; }
     if (!s.mine) { if (Math.abs(q.x - p.x) < .8 && q.y > p.y - .2 && q.y < p.y + 2.2) { drop(s); hurt(); } continue; }
     const f = foes.find(f => !f.dead && Math.abs(f.g.position.x - q.x) < .8 && q.y < 1.6);
@@ -285,7 +330,7 @@ function step(dt) {
   foes = foes.filter(o => !o.dead); coins = coins.filter(o => !o.dead); shots = shots.filter(o => !o.dead);
   const run = move && p.y === 0 ? Math.sin(p.x * 3) * .6 : 0;
   legs.forEach((l, i) => l.rotation.z = i % 3 ? run : -run);
-  wings.forEach((w, i) => w.rotation.x = (i ? -1 : 1) * (p.y > 0 ? Math.sin(performance.now() / 60) * .6 : .3));
+  wings.forEach((w, i) => w.rotation.x = (i ? 1 : -1) * (p.y > 0 ? .8 + Math.sin(performance.now() / 60) * .5 : .5 + Math.sin(performance.now() / 400) * .08));
   hud();
 }
 let last = performance.now();
