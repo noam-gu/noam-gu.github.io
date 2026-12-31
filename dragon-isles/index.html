@@ -71,6 +71,11 @@ const LEVELS = [
     zones: [[-8, 0xeaf6ff, 0xb9e3ff, 'pine'], [25.5, 0xbfe3f2, 0x9cc9f0, 'rock'], [51.5, 0xeaf6ff, 0xd9c8f5, 'pine'], [73.5, 0x9fc4e8, 0x7f9fd8, 'rock'], [103.5, 0x5d79a8, 0x46598c, 'rock']],
     foes: [12, 18, 33, 41, 60, 82, 90, 111, 118],
     coins: [5, 7, 15, 23.7, 30, 37, 44, 49.7, 56, 64, 71.7, 78, 86, 94, 101.7, 108, 122] },
+  { name: '🌋 אי הלבה', gift: 'boulder', foe: 0xff8a1f, boss: ['basalt', 'lava'], hp: 20, arena: 140, end: 160, lava: true,
+    ground: [[-8, 24], [27.4, 46], [49.2, 66], [69.4, 92], [95.2, 112], [115.4, 172]],
+    zones: [[-8, 'basalt', 0x4a1d1a, 'lava'], [27.4, 'basalt', 0x5a2015, 'lava'], [49.2, 'basalt', 0x431a22, 'lava'], [69.4, 'basalt', 0x662412, 'lava'], [95.2, 'basalt', 0x3d1518, 'lava'], [115.4, 'basalt', 0x2c0f12, 'lava']],
+    foes: [13, 19, 34, 40, 58, 76, 84, 104, 122, 131],
+    coins: [5, 8, 16, 25.7, 31, 37, 47.6, 54, 61, 67.7, 73, 80, 88, 93.6, 100, 108, 113.7, 119, 127, 135] },
 ];
 /* ---- התיק: נשמר בדפדפן בין משחקים ---- */
 const save = { dragons: [], hammer: false, cleared: 0 };
@@ -84,34 +89,103 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
 const sky = scene.background = new THREE.Color(LEVELS[0].zones[0][2]);
 scene.fog = new THREE.Fog(sky, 25, 70);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x77806a, 2));
+const hemi = new THREE.HemisphereLight(); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(-4, 10, 8); scene.add(sun);
 function resize() { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
-const GEO = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(.5, 16, 12), cone: new THREE.ConeGeometry(.5, 1, 8), coin: new THREE.CylinderGeometry(.35, .35, .1, 20) };
+const GEO = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(.5, 16, 12), cone: new THREE.ConeGeometry(.5, 1, 8), column: new THREE.CylinderGeometry(.5, .5, 1, 6), coin: new THREE.CylinderGeometry(.35, .35, .1, 20) };
 const mats = {};
+/* ---- לבה ובזלת: שיידרים עם רעש, בלי קובצי תמונה ---- */
+const T = { value: 0 };
+const molten = body => new THREE.ShaderMaterial({
+  uniforms: { T, sky: { value: sky } },
+  vertexShader: `varying vec3 W, N; void main() { vec4 w = modelMatrix * vec4(position, 1.); W = w.xyz; N = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `uniform float T; uniform vec3 sky; varying vec3 W, N;
+    float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+    float fbm(vec2 p) { float v = 0., a = .53; for (int i = 0; i < 4; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return v; }
+    vec3 heat(float h) { vec3 c = mix(vec3(.012, .005, .004), vec3(.45, .015, .002), smoothstep(.1, .45, h)); c = mix(c, vec3(1., .16, .008), smoothstep(.4, .72, h)); return mix(c, vec3(1., .72, .2), smoothstep(.74, 1., h)); }
+    vec3 face() { return abs(N); }
+    vec2 flat2() { vec3 a = face(); return a.y > a.x && a.y > a.z ? W.xz : a.z > a.x ? W.xy : W.zy; }
+    float lavaAt(vec2 q) { vec2 w = vec2(fbm(q + T * .07), fbm(q + 5.2 - T * .05)); float n = fbm(q + 1.8 * w + T * .04); return 1. - smoothstep(0., .2, abs(n - .5)) * .85; }
+    void main() { vec3 c; float fog = smoothstep(25., 75., distance(cameraPosition, W)); ${body}
+      gl_FragColor = vec4(c, 1.);
+      #include <colorspace_fragment>
+    }`,
+});
+mats.lava = molten(`c = heat(lavaAt(flat2() * .42)); c = mix(c, sky, fog * .8);`);
+mats.fall = molten(`vec2 q = vec2(W.x * 1.5, W.y * .32 + T * .55); q.x += .35 * noise(vec2(W.x, W.y * .8 + T)); float n = fbm(q + fbm(q * 1.7)); c = heat(.45 + n * .75 - .25 * smoothstep(1., 5., W.y)); c = mix(c, sky, fog);`);
+mats.basalt = molten(`vec2 q = flat2(); float g = fbm(q * 2.6), up = max(N.y, 0.), n = fbm(q * .75 + 9.);
+  c = mix(vec3(.018, .014, .016), vec3(.1, .078, .075), g * g * 1.6) * (.75 + up * 1.3 + max(dot(N, vec3(-.3, .3, .8)), 0.) * .7);
+  c += vec3(.16, .022, .002) * smoothstep(1., -3.5, W.y);
+  float crack = 1. - smoothstep(.0, .028, abs(n - .52)); crack *= smoothstep(.4, .62, fbm(q * .3 + 3.)) * (.65 + .35 * sin(T * 1.4 + W.x));
+  c += heat(.35 + crack * .5) * crack * (1. - .55 * up); c = mix(c, sky, fog);`);
+mats.volcano = molten(`vec3 o = W - vec3(modelX, modelY - 4., -42.); float a = atan(o.z, o.x), h = o.y / 21.; vec2 q = vec2(a * 5., h * 7.);
+  float g = fbm(q * 2.2), s = abs(fbm(vec2(a * 4.5 + .5 * fbm(q * 1.4), h * 1.6)) - .5);
+  c = mix(vec3(.02, .012, .014), vec3(.12, .06, .055), g) * (.6 + max(dot(N, vec3(-.5, .5, .6)), 0.));
+  float stream = (1. - smoothstep(.0, .02 + .035 * h, s)) * smoothstep(.12, .75, h);
+  c += heat(.55 + .45 * fbm(vec2(a * 9., h * 9. + T * .5))) * stream; c += vec3(.5, .06, .005) * smoothstep(.82, 1., h); c = mix(c, sky, .3 + .4 * smoothstep(.45, 0., h));`);
+mats.volcano.uniforms.modelX = { value: 0 }; mats.volcano.uniforms.modelY = { value: 0 }; mats.volcano.fragmentShader = 'uniform float modelX, modelY;' + mats.volcano.fragmentShader;
 function part(parent, geo, color, x, y, z, sx = 1, sy = sx, sz = sx) {
   const m = new THREE.Mesh(GEO[geo], mats[color] ||= new THREE.MeshStandardMaterial({ color, roughness: .7 }));
   m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m;
 }
 function eyes(g, x, y, z, s) { for (const k of [-1, 1]) { part(g, 'ball', 0xffffff, x, y, z * k, s); part(g, 'ball', 0x111111, x + s * .35, y, z * k, s * .5); } }
 
+/* ---- רקע הר הגעש: הר, זוהר, עשן וגיצים ---- */
+const backdrop = new THREE.Group(); scene.add(backdrop);
+const cone = new THREE.Mesh(new THREE.LatheGeometry(Array.from({ length: 25 }, (_, i) => new THREE.Vector2(3 + 23 * (1 - i / 24) ** 1.9, i / 24 * 21)), 72), mats.volcano);
+{ const a = cone.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), t = Math.atan2(z, x), k = 1 + .07 * Math.sin(t * 7 + y * .3) + .045 * Math.sin(t * 13 - y * .5); a.setXYZ(i, x * k, y + (y > 20 ? Math.sin(t * 5) * .7 : 0), z * k); } cone.geometry.computeVertexNormals(); }
+cone.position.set(0, -4, -42); backdrop.add(cone);
+const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.4, '#fff8'); r.addColorStop(1, '#fff0'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const puff = (color, size, opacity, add) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color, opacity, fog: false, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); m.scale.setScalar(size); backdrop.add(m); return m; };
+const smoke = Array.from({ length: 12 }, () => puff(0x2a1a1c, 8, .5));
+const glow = puff(0xff5a14, 20, .7, true); glow.position.set(0, 17.5, -40);
+const sparks = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 330 }, () => Math.random()), 3)), new THREE.PointsMaterial({ map: puffTex, color: 0xff9a3c, size: .2, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+sparks.frustumCulled = false; backdrop.add(sparks);
+const seeds = sparks.geometry.attributes.position.array.slice();
+function animateLava(now) {
+  if (!(backdrop.visible = !!L.lava)) return;
+  T.value = now / 1000 % 1000;
+  const x = backdrop.position.x = p.x + 9 - p.x * .06; mats.volcano.uniforms.modelX.value = x;
+  const low = cam.aspect > 1 ? -7.5 : 0; backdrop.position.y = mats.volcano.uniforms.modelY.value = low; sparks.position.y = -low; // במסך רחב מנמיכים את ההר כדי לראות את הלוע
+  smoke.forEach((m, i) => { const t = (T.value * .06 + i / smoke.length) % 1; m.position.set(t * t * 13 + Math.sin(i * 9) * 1.2, 17.5 + t * 15, -43); m.scale.setScalar(5 + t * 12); m.material.opacity = .6 * Math.sin(t * Math.PI); });
+  glow.material.opacity = .6 + .12 * Math.sin(T.value * 2.3) + .06 * Math.sin(T.value * 7);
+  const a = sparks.geometry.attributes.position;
+  for (let i = 0; i < a.count; i++) { const [u, v, w] = [seeds[i * 3], seeds[i * 3 + 1], seeds[i * 3 + 2]], t = (v + T.value * (.05 + w * .08)) % 1; a.setXYZ(i, (u - .6) * 34 + Math.sin(T.value + i) * .5, t * 11 - 3, w * 9 - 7); }
+  a.needsUpdate = true;
+}
 /* ---- בניית האי ---- */
 const world = new THREE.Group(); scene.add(world);
 function buildWorld() {
-  world.clear();
+  world.clear(); sky.set(L.zones[0][2]);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, L.lava ? 1.25 : 2)); // השיידר של הלבה כבד יותר, אז חוסכים בטלפונים
+  hemi.color.set(L.lava ? 0xffc4a0 : 0xffffff); hemi.groundColor.set(L.lava ? 0xff4a12 : 0x77806a); hemi.intensity = 2;
+  sun.color.set(L.lava ? 0xffd0a8 : 0xffffff);
+  part(world, 'box', L.lava ? 'lava' : 0x2f9fd0, 70, L.lava ? -2.6 : -3.5, 0, 300, .5, 120);
+  if (L.lava) L.ground.slice(1).forEach(([a], i) => { // מפל לבה מאחורי כל בור
+    const mid = (a + L.ground[i][1]) / 2;
+    [2.6, 4.4, 6.3, 5.2, 6.8, 4.9, 3.1].forEach((h, j) => part(world, 'column', 'basalt', mid + (j - 3) * 1.05, (h - 3) / 2, -5 - (j % 2) * .4, 1.35, h + 3, 1.35));
+    part(world, 'column', 'fall', mid, 1, -4.5, 1.9, 8.2, .9); part(world, 'ball', 'fall', mid, 5.05, -4.7, 1.9, .8, 1.3);
+    for (const k of [-1, 1]) { part(world, 'column', 'basalt', mid + k * 1.45, .6, -4.3, 1.1, 5.6 + k, 1.1); part(world, 'ball', 'basalt', mid + k * 1.2, -2, -3.8, 1.6, 1.1, 1.3); }
+  });
   L.ground.forEach(([a, b], i) => {
     const [, color, , deco] = L.zones[i];
     part(world, 'box', color, (a + b) / 2, -1.5, 0, b - a, 3, 7);
     for (let x = a + 2; x < b - 1; x += 5) {
+      if (deco === 'lava') { // עמודי בזלת וסלעים
+        const h = 1.4 + (x * 7.3 % 3);
+        for (const [dx, k] of [[0, 1], [.75, .65], [-.7, .45]]) part(world, 'column', 'basalt', x + dx, h * k / 2, -2.8 + dx * .3, .85, h * k, .85);
+        if (x % 2 < 1) part(world, 'ball', 'basalt', x + 2.4, .1, -2.5, 1.3, .9, 1);
+        continue;
+      }
       if (deco === 'rock') { part(world, 'cone', i % 2 ? 0x51487a : 0x9a5f45, x, 1.5, -2.8, 2, 3 + x % 3, 1.5); continue; }
       const palm = deco === 'palm';
       part(world, 'box', 0x8a5a35, x, 1.2, -2.7, .35, 2.4, .35); part(world, palm ? 'ball' : 'cone', 0x2f9a55, x, 3, -2.7, 2.2, palm ? 1.4 : 3, 2.2);
     }
   });
 }
-part(scene, 'box', 0x2f9fd0, 70, -3.5, 0, 300, .5, 120);
 
 /* ---- דמויות ---- */
 const hero = new THREE.Group(); scene.add(hero);
@@ -198,11 +272,17 @@ function makeCrab(x) {
   for (const z of [-.55, .55]) part(g, 'ball', L.foe, -.4, .4, z, .4);
   return { g, home: x, hp: 2, t: x };
 }
-function makeBoss() {
+function makeBoss() { // יצור עגלגל וידידותי, פניו מופנות חצי אל השחקן וחצי אל המצלמה
   const g = new THREE.Group(); g.position.set(L.end - 5, 0, 0); scene.add(g);
-  part(g, 'ball', L.boss[0], 0, 1.6, 0, 3.4, 3, 3); part(g, 'ball', L.boss[1], -.6, 1.3, 0, 2.6, 1.8, 2.2);
-  for (const z of [-.8, .8]) { part(g, 'cone', 0xffd23f, 0, 3.4, z, .6, 1.3, .6); part(g, 'ball', L.boss[0], -.9, .4, z * 1.5, 1.3, .8, 1); }
-  for (const z of [-.5, .5]) { part(g, 'ball', 0xffffff, -1.4, 2.3, z, .6); part(g, 'ball', 0xb00020, -1.65, 2.3, z, .3); }
+  const [body, tummy] = L.boss, b = new THREE.Group(); b.rotation.y = -Math.PI / 2 + .75; g.add(b); // הפנים לכיוון z
+  part(b, 'ball', body, 0, 1.65, 0, 3.3, 3, 2.9); part(b, 'ball', tummy, 0, 1.1, .55, 2.2, 1.7, 2);
+  for (const k of [-1, 1]) {
+    part(b, 'ball', body, .75 * k, .25, .35, 1, .55, 1.2); part(b, 'ball', body, 1.65 * k, 1.35, .3, .6, .9, .6).rotation.z = .5 * k;
+    part(b, 'ball', 0xffffff, .5 * k, 2.2, 1.12, .85, .95, .5); part(b, 'ball', 0x2b1b3d, .45 * k, 2.17, 1.32, .5, .6, .24);
+    part(b, 'ball', 0xffffff, .45 * k + .1, 2.32, 1.43, .17); part(b, 'ball', 0xff8fa8, .98 * k, 1.72, 1.12, .42, .26, .2);
+    part(b, 'box', 0x6fbf4b, .16 * k, 3.25, 0, .09, .5, .09).rotation.z = -.4 * k; part(b, 'ball', 0xffd23f, .3 * k, 3.55, 0, .34);
+  }
+  for (let i = -3; i <= 3; i++) part(b, 'ball', 0x2b1b3d, i * .1, 1.66 + i * i * .017, 1.46 - i * i * .008, .13); // חיוך
   return { g, hp: L.hp, t: 0, vy: 0, shot: 2 };
 }
 
@@ -260,7 +340,7 @@ function menu(title, msg) {
     const b = document.createElement('button'); b.innerHTML = html; b.className = on ? 'on' : ''; b.disabled = off;
     b.onclick = () => { click(); menu(title, msg); }; return b;
   }));
-  fill('isles', [...LEVELS.map((l, i) => [(i > save.cleared ? '🔒 ' : '') + l.name, i === level, i > save.cleared, () => level = i]), ['🔒 בקרוב', false, true]]);
+  fill('isles', [...LEVELS.map((l, i) => [(i > save.cleared ? '🔒 ' : '') + l.name, i === level, i > save.cleared, () => level = i])]);
   fill('gear', [
     ['🚶 ברגל<br><small>רק קפיצות</small>', gear === 'none', false, () => gear = 'none'],
     [save.hammer ? '🔨 פטיש<br><small>אפשר לזרוק</small>' : '🔒 פטיש<br><small>מחכה באי השמש</small>', gear === 'hammer', !save.hammer, () => gear = 'hammer'],
@@ -279,7 +359,7 @@ function hurt() {
 }
 function jump() { if (playing && p.jumps < p.d.jumps) { p.vy = 11; p.jumps++; } }
 function shoot(x, y, vx, mine) {
-  const g = mine && gear === 'hammer' ? makeHammer(scene, x, y, 0, .8) : part(scene, 'ball', mine ? p.d.color : 0xb6ff5c, x, y, 0, mine ? .3 + p.d.power * .12 : .6);
+  const g = mine && gear === 'hammer' ? makeHammer(scene, x, y, 0, .8) : part(scene, 'ball', mine ? p.d.color : L.lava ? 'lava' : 0xb6ff5c, x, y, 0, mine ? .3 + p.d.power * .12 : .6);
   shots.push({ g, vx, mine, life: 2.5 });
 }
 const onGround = x => L.ground.some(([a, b]) => x > a - .3 && x < b + .3);
@@ -353,6 +433,7 @@ function frame(now) {
   sky.lerp(tint.set(L.zones.filter(z => z[0] <= p.x).pop()[2]), .04); scene.fog.color.copy(sky);
   const far = Math.min(25, Math.max(13, 15 / cam.aspect)), ahead = cam.aspect < 1 ? 3.5 : 2.5;
   cam.position.set(p.x + ahead, 4.5, far); cam.lookAt(p.x + ahead, 1.8, 0);
+  animateLava(now);
   renderer.render(scene, cam); requestAnimationFrame(frame);
 }
 
