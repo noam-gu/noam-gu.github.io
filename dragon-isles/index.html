@@ -259,14 +259,15 @@ function menu(title, msg) {
   fill('gear', [
     ['🚶 ברגל<br><small>רק קפיצות</small>', gear === 'none', false, () => gear = 'none'],
     [save.hammer ? '🔨 פטיש<br><small>אפשר לזרוק</small>' : '🔒 פטיש<br><small>מחכה באי השמש</small>', gear === 'hammer', !save.hammer, () => gear = 'hammer'],
-    ...Object.keys(DRAGONS).map(id => { const has = save.dragons.includes(id), d = DRAGONS[id]; return [has ? `${d.name}<br><small>${d.info}</small>` : '🔒 דרקון<br><small>עוד לא שלך</small>', gear === id, !has, () => gear = id]; }),
+    ...Object.keys(DRAGONS).map(id => { const has = save.dragons.includes(id), d = DRAGONS[id], from = LEVELS.find(l => l.gift === id); return [has ? `${d.name}<br><small>${d.info}</small>` : `🔒 ${d.name}<br><small>${from ? 'אצל הבוס ב' + from.name.split(' ').slice(1).join(' ') : 'בקרוב'}</small>`, gear === id, !has, () => gear = id]; }),
   ]);
   $('panel').style.display = 'flex';
 }
 function hurt() {
   if (p.safe > 0 || !playing) return;
   p.safe = 1.5;
-  if (gear in DRAGONS) { // הדרקון סופג את הפגיעה ונעלם עד סוף השלב, וממשיכים עם הפטיש
+  if (gear in DRAGONS) { // הדרקון סופג את הפגיעה ונמחק מהתיק. כדי להשיג אותו שוב מנצחים את הבוס שלו
+    save.dragons = save.dragons.filter(id => id !== gear); store();
     gear = 'hammer'; p.d = { ...FOOT, power: 1 }; buildHero(); return;
   }
   p.hearts--; if (p.hearts <= 0) finish(false);
