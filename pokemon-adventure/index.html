@@ -40,10 +40,28 @@
   #bActs { display:none; justify-content:center; flex-wrap:wrap; padding:10px 0 0; }
   #bActs.on { display:flex; }
   .hint { text-align:center; font-size:12px; color:#bfe8c8; margin-top:8px; }
+  #teamHud { position:fixed; top:14px; right:14px; z-index:300; padding:7px 16px; font-size:14px; }
+  #teamGrid { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:640px; }
+  .tslot { width:150px; background:#122418; border:2px solid #2c5a3a; border-radius:12px; padding:8px; cursor:pointer;
+    text-align:center; transition:transform .12s, border-color .12s; }
+  .tslot:hover { transform:scale(1.04); border-color:#57e389; }
+  .tslot.lead { border-color:#ffd34d; box-shadow:0 0 10px #ffd34d; }
+  .tslot.dead { opacity:.5; cursor:default; }
+  .tslot img, .tslot canvas { width:110px; height:110px; object-fit:contain; filter:drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
+  .tslot .tname { font-weight:bold; }
+  .tslot .thp { font-size:12px; color:#bfe8c8; }
+  .hpbar { height:6px; background:#333; border-radius:3px; overflow:hidden; margin-top:4px; }
+  .hpbar > div { height:100%; background:#39d353; }
+  #dpad { position:fixed; bottom:16px; left:16px; z-index:300; display:none; gap:6px;
+    grid-template-areas:'. up .' 'left down right'; }
+  #dpad button { width:56px; height:56px; font-size:22px; border-radius:12px; border:1px solid #2c5a3a;
+    background:rgba(20,40,28,.85); color:#eef8ee; touch-action:none; }
+  @media (max-width:820px) { #dpad { display:grid; } }
 </style>
 </head>
 <body>
 <a class="back-btn" href="../index.html">⬅ חזרה לתפריט הראשי</a>
+<button class="btn gray" id="teamHud">🎒 פוקימון</button>
 <div id="gameWrap">
   <canvas id="cv" width="700" height="450"></canvas>
   <div class="screen" id="starterScr">
@@ -56,14 +74,27 @@
     <p id="msgBody"></p>
     <button class="btn" id="msgBtn">המשך</button>
   </div>
+  <div class="screen hidden" id="teamScr" style="z-index:70">
+    <h2 id="teamTitle">🎒 הפוקימונים שלי</h2>
+    <div id="teamGrid"></div>
+    <p style="font-size:12px;color:#bfe8c8">לחיצה על פוקימון בריא מציבה אותו כפוקימון המוביל</p>
+    <button class="btn gray" id="teamClose">סגור</button>
+  </div>
 </div>
 <div id="bActs">
   <button class="btn" id="aAtk">התקפה ⚔</button>
   <button class="btn gray" id="aBall">כדור פוקימון 🏐</button>
   <button class="btn gray" id="aHeal">ריפוי 🧪</button>
   <button class="btn red" id="aRun">בריחה 🏃</button>
+  <button class="btn gray" id="aSwap">החלף פוקימון 🔄</button>
 </div>
-<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | אגם המים חסום</p>
+<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | אגם המים חסום | E/כפתור פוקימון — הקבוצה שלי</p>
+<div id="dpad">
+  <button data-d="up" style="grid-area:up">▲</button>
+  <button data-d="left" style="grid-area:left">◀</button>
+  <button data-d="down" style="grid-area:down">▼</button>
+  <button data-d="right" style="grid-area:right">▶</button>
+</div>
 
 <script>
 (() => {
@@ -211,6 +242,8 @@ const keys = {};
 window.addEventListener('keydown', e => {
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
+  if ((e.key === 'e' || e.key === 'E') && mode === 'world') toggleTeam();
+  else if ((e.key === 'e' || e.key === 'E' || e.key === 'Escape') && mode === 'team') closeTeam();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
@@ -245,10 +278,10 @@ function initStarters() {
 function update(dt) {
   if (mode !== 'world') return;
   let dx = 0, dy = 0;
-  if (keys['ArrowLeft'] || keys['KeyA']) dx -= 1;
-  if (keys['ArrowRight'] || keys['KeyD']) dx += 1;
-  if (keys['ArrowUp'] || keys['KeyW']) dy -= 1;
-  if (keys['ArrowDown'] || keys['KeyS']) dy += 1;
+  if (keys['ArrowLeft'] || keys['KeyA'] || vdir.left) dx -= 1;
+  if (keys['ArrowRight'] || keys['KeyD'] || vdir.right) dx += 1;
+  if (keys['ArrowUp'] || keys['KeyW'] || vdir.up) dy -= 1;
+  if (keys['ArrowDown'] || keys['KeyS'] || vdir.down) dy += 1;
   player.moving = !!(dx || dy);
   if (dx) player.face = dx > 0 ? 1 : -1;
   if (dx || dy) {
@@ -406,7 +439,7 @@ function startBattle() {
   setBtns(true);
   renderBattle('פוקימון פראי ' + BY_ID[foe.id].name + ' (רמה ' + foe.lvl + ') הופיע!');
 }
-function setBtns(on) { ['aAtk', 'aBall', 'aHeal', 'aRun'].forEach(id => { $(id).disabled = !on; }); }
+function setBtns(on) { ['aAtk', 'aBall', 'aHeal', 'aRun', 'aSwap'].forEach(id => { $(id).disabled = !on; }); }
 function endBattle() {
   $('bActs').classList.remove('on');
   if (team.every(m => m.hp <= 0)) {
@@ -633,6 +666,89 @@ $('aRun').addEventListener('click', async () => {
   await wait(500);
   endBattle();
   busy = false;
+});
+
+// ── Team roster modal, mobile D-pad, and in-battle switching ──
+const vdir = { up: false, down: false, left: false, right: false };
+document.querySelectorAll('#dpad button').forEach(b => {
+  const d = b.dataset.d;
+  const on = e => { e.preventDefault(); vdir[d] = true; };
+  const off = () => { vdir[d] = false; };
+  b.addEventListener('pointerdown', on);
+  b.addEventListener('pointerup', off);
+  b.addEventListener('pointerleave', off);
+  b.addEventListener('pointercancel', off);
+});
+let teamOpen = false, prevMode = 'world';
+function renderTeam(isBattle) {
+  const grid = $('teamGrid');
+  grid.innerHTML = '';
+  const leadIdx = Math.max(0, team.findIndex(m => m.hp > 0));
+  team.forEach(m => {
+    const s = BY_ID[m.id];
+    const slot = document.createElement('div');
+    slot.className = 'tslot' + (m.hp <= 0 ? ' dead' : '') + (team.indexOf(m) === leadIdx ? ' lead' : '');
+    const img = document.createElement('img'); img.alt = s.name;
+    img.onerror = () => { // offline artwork fallback: locally drawn portrait
+      const c = document.createElement('canvas'); c.width = c.height = 110;
+      drawFallbackMon(c.getContext('2d'), s, 55, 52, 32);
+      img.replaceWith(c);
+    };
+    img.src = ART(m.id);
+    slot.appendChild(img);
+    const n = document.createElement('div'); n.className = 'tname';
+    n.textContent = s.name + ' | רמה ' + m.lvl; slot.appendChild(n);
+    const hp = document.createElement('div'); hp.className = 'thp';
+    hp.textContent = 'HP ' + m.hp + '/' + m.maxhp; slot.appendChild(hp);
+    const bar = document.createElement('div'); bar.className = 'hpbar';
+    const fill = document.createElement('div');
+    fill.style.width = Math.round(100 * Math.max(0, m.hp / m.maxhp)) + '%';
+    if (m.hp / m.maxhp < .3) fill.style.background = '#e05050';
+    bar.appendChild(fill); slot.appendChild(bar);
+    slot.addEventListener('click', () => {
+      if (teamOpen && m.hp <= 0) return;
+      const idx = team.indexOf(m);
+      if (idx === leadIdx) { closeTeam(); return; }
+      team.splice(idx, 1); team.unshift(m); save();
+      if (isBattle) { closeTeam(); switchTurn(m); }
+      else closeTeam();
+    });
+    grid.appendChild(slot);
+  });
+}
+function toggleTeam() {
+  if (teamOpen || busy || (mode !== 'world' && mode !== 'battle')) return;
+  const isBattle = mode === 'battle';
+  prevMode = mode; teamOpen = true; mode = 'team';
+  $('teamTitle').textContent = isBattle ? '🔄 החלף פוקימון' : '🎒 הפוקימונים שלי';
+  renderTeam(isBattle);
+  $('teamScr').classList.remove('hidden');
+  if (isBattle) setBtns(false);
+}
+function closeTeam() {
+  $('teamScr').classList.add('hidden');
+  teamOpen = false;
+  mode = prevMode === 'battle' ? 'battle' : 'world';
+  if (mode === 'battle' && !busy) setBtns(true);
+}
+async function switchTurn(m) { // switching counts as the player's turn
+  busy = true; setBtns(false);
+  renderBattle(BY_ID[m.id].name + ' יוצא לקרב! 🔄');
+  await wait(750);
+  await foeCounter('היריב מנצל את ההחלפה…');
+  busy = false;
+}
+$('teamHud').addEventListener('click', toggleTeam);
+$('teamClose').addEventListener('click', closeTeam);
+$('aSwap').addEventListener('click', async () => {
+  if (busy || mode !== 'battle' || teamOpen) return;
+  const others = team.filter(m => m.hp > 0 && m !== active());
+  if (!others.length) {
+    renderBattle('אין פוקימונים בריאים להחלפה.');
+    await wait(750);
+    return;
+  }
+  toggleTeam();
 });
 
 // ── Main loop (smooth HP bars lerp toward true values) ──
