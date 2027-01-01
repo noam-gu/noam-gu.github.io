@@ -6,47 +6,50 @@
 <title>עולם הפוקימון ⚡</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { background:#0e1a12; color:#eef8ee; font-family:'Segoe UI',Arial,sans-serif; min-height:100vh;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  body { background:radial-gradient(1200px 600px at 50% -10%, #14351f, #0b140e 70%); color:#eef8ee;
+    font-family:'Segoe UI',Arial,sans-serif; min-height:100vh; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; padding:10px; }
   .back-btn { position:fixed; top:14px; left:14px; z-index:300; background:rgba(255,255,255,.1); color:#eef8ee;
     text-decoration:none; padding:7px 14px; border-radius:8px; border:1px solid rgba(255,255,255,.22); font-size:13px; }
   .back-btn:hover { background:rgba(255,255,255,.2); }
-  #gameWrap { position:relative; width:600px; max-width:96vw; }
-  canvas { display:block; width:100%; border:2px solid #2c5a3a; border-radius:10px; background:#123;
-    box-shadow:0 0 30px rgba(70,200,120,.25); }
-  .screen { position:absolute; inset:0; z-index:50; background:rgba(6,14,10,.93); border-radius:10px;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:14px; }
+  #gameWrap { position:relative; width:700px; max-width:98vw; }
+  canvas#cv { display:block; width:100%; border:3px solid #2c5a3a; border-radius:12px; background:#0e2416;
+    box-shadow:0 10px 40px rgba(0,0,0,.5), 0 0 30px rgba(70,200,120,.2); }
+  .screen { position:absolute; inset:0; z-index:50; border-radius:12px; background:rgba(5,14,9,.93);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; text-align:center; padding:14px; }
   .screen.hidden { display:none; }
-  .screen h2 { text-shadow:0 0 14px #57e389; }
-  .starters { display:flex; gap:16px; }
-  .card { background:#14261c; border:2px solid #2c5a3a; border-radius:12px; padding:10px; cursor:pointer;
-    transition:transform .15s, border-color .15s; }
-  .card:hover { transform:scale(1.05); border-color:#57e389; }
-  .card canvas { background:transparent; border:none; box-shadow:none; width:110px; height:110px; }
-  .card .cname { font-weight:bold; margin-top:4px; }
+  .screen h2 { text-shadow:0 0 16px #57e389; font-size:26px; }
+  .starters { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; }
+  .card { position:relative; width:190px; background:linear-gradient(180deg,#152c1f,#0d1c13); border:2px solid #2c5a3a;
+    border-radius:16px; padding:14px 10px; cursor:pointer; transition:transform .15s, border-color .15s, box-shadow .15s; }
+  .card::before { content:''; position:absolute; inset:-3px; border-radius:18px; z-index:-1;
+    background:radial-gradient(closest-side, rgba(87,227,137,.35), transparent); opacity:0; transition:opacity .2s; }
+  .card:hover { transform:scale(1.05); border-color:#57e389; box-shadow:0 0 26px rgba(87,227,137,.35); }
+  .card:hover::before { opacity:1; animation:pulseGlow 1.2s ease-in-out infinite alternate; }
+  @keyframes pulseGlow { from { opacity:.4; } to { opacity:1; } }
+  .card img { width:150px; height:150px; object-fit:contain; filter:drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+  .card canvas { width:150px; height:150px; }
+  .card .cname { font-weight:bold; margin-top:6px; font-size:17px; }
   .card .ctype { font-size:12px; color:#bfe8c8; }
-  .btn { background:linear-gradient(180deg,#2fb85c,#187a38); color:#fff; border:none; padding:9px 18px; font-size:15px;
-    border-radius:9px; cursor:pointer; font-family:inherit; margin:2px; }
+  .btn { background:linear-gradient(180deg,#2fb85c,#187a38); color:#fff; border:none; padding:10px 22px; font-size:16px;
+    border-radius:10px; cursor:pointer; font-family:inherit; margin:3px; box-shadow:0 4px 12px rgba(0,0,0,.35); }
   .btn:hover { transform:scale(1.04); }
   .btn.gray { background:linear-gradient(180deg,#5a6a7a,#2a3a4a); }
   .btn.red { background:linear-gradient(180deg,#e05050,#902020); }
   .btn:disabled { opacity:.45; cursor:default; transform:none; }
-  #bActs { display:none; justify-content:center; flex-wrap:wrap; padding:8px 0 0; }
+  #bActs { display:none; justify-content:center; flex-wrap:wrap; padding:10px 0 0; }
   #bActs.on { display:flex; }
   .hint { text-align:center; font-size:12px; color:#bfe8c8; margin-top:8px; }
-  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:rgba(6,14,10,.9);
-    border:1px solid #2c5a3a; color:#eef8ee; padding:8px 18px; border-radius:10px; font-size:14px;
-    opacity:0; transition:opacity .3s; pointer-events:none; z-index:400; }
 </style>
 </head>
 <body>
 <a class="back-btn" href="../index.html">⬅ חזרה לתפריט הראשי</a>
 <div id="gameWrap">
-  <canvas id="cv" width="600" height="400"></canvas>
+  <canvas id="cv" width="700" height="450"></canvas>
   <div class="screen" id="starterScr">
-    <h2>⚡ בחר את היצור הפותח שלך!</h2>
+    <h2>⚡ בחר את הפוקימון הפותח שלך!</h2>
     <div class="starters" id="starters"></div>
-    <p>לחץ על קלף כדי לצאת לדרך</p>
+    <p>לחיצה על קלף תפתח מיד את מפת העולם</p>
   </div>
   <div class="screen hidden" id="msgScr">
     <h2 id="msgTitle"></h2>
@@ -60,147 +63,148 @@
   <button class="btn gray" id="aHeal">ריפוי 🧪</button>
   <button class="btn red" id="aRun">בריחה 🏃</button>
 </div>
-<p class="hint">חצים/WASD — תנועה | דרוך על דשא גבוה כדי לפגוש יצורים פראיים | כרית כחולה = מרכז ריפוי</p>
-<div id="toast"></div>
+<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | אגם המים חסום</p>
 
 <script>
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
-const W = cv.width, H = cv.height;           // 600 x 400
-const TILE = 25, COLS = W / TILE, ROWS = H / TILE; // 24 x 16
+const W = cv.width, H = cv.height;              // 700 x 450
+const TILE = 30, COLS = Math.ceil(W / TILE), ROWS = Math.ceil(H / TILE);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967296; }
 
-// ── Creature species — everything is drawn with canvas shapes, zero assets ──
-const SPECIES = {
-  pikachu:    { name: "פיקאצ'ו",   type: 'חשמל', body: '#f7d02c', belly: '#fdf0a0', ear: 'point', tail: 'bolt',  cheeks: true,  base: { hp: 35, atk: 55 } },
-  bulbasaur:  { name: "בלבאזור",   type: 'עשב',  body: '#63bc5a', belly: '#cdeec9', ear: 'round', tail: 'leaf',  extra: 'bulb', base: { hp: 45, atk: 49 } },
-  charmander: { name: "צ'רמנדר",   type: 'אש',   body: '#f1923c', belly: '#ffd9a0', ear: 'none',  tail: 'flame', base: { hp: 39, atk: 52 } },
-  rattata:    { name: 'עכברון',    type: 'רגיל', body: '#8a6ab0', belly: '#d8c8e8', ear: 'round', tail: 'none', base: { hp: 30, atk: 46 } },
-  pidgey:     { name: 'ציפורון',   type: 'מעוף', body: '#b8a068', belly: '#e8dcc0', ear: 'none',  tail: 'none', extra: 'wing', base: { hp: 32, atk: 45 } },
-  caterpie:   { name: 'זחלון',     type: 'חרק',  body: '#78c058', belly: '#d0f0b8', ear: 'antenna', tail: 'none', base: { hp: 38, atk: 40 } },
-  oddish:     { name: 'שורשון',    type: 'עשב',  body: '#5a8ad0', belly: '#a8c8f0', ear: 'round', tail: 'none', extra: 'leaves', base: { hp: 36, atk: 48 } },
-  vulpix:     { name: 'להבונית',   type: 'אש',   body: '#d88050', belly: '#f0c8a8', ear: 'point', tail: 'flame', base: { hp: 34, atk: 50 } }
-};
-const STARTERS = ['pikachu', 'bulbasaur', 'charmander'];
-const WILD_POOL = ['rattata', 'pidgey', 'caterpie', 'oddish', 'vulpix', 'pikachu'];
-const EFF = { // attacker type -> defender type multiplier (Hebrew type names)
-  'חשמל': { 'מעוף': 1.5, 'עשב': 0.7 },
-  'אש':   { 'עשב': 1.5, 'חרק': 1.5, 'אש': 0.7 },
-  'עשב':  { 'אש': 0.7, 'חרק': 0.7, 'עשב': 0.7, 'מעוף': 0.7 },
-  'מעוף': { 'חרק': 1.5, 'עשב': 1.5 },
-  'חרק':  { 'אש': 0.7, 'מעוף': 0.7 },
-  'רגיל': {}
-};
-const eff = (a, d) => (EFF[a] && EFF[a][d]) || 1;
-
-// ── Procedural creature drawing (shapes, eyes, features) ──
-function drawMon(g, sp, cx, cy, r, flip) {
-  g.save(); g.translate(cx, cy); if (flip) g.scale(-1, 1);
-  // tail / rear features
-  if (sp.tail === 'bolt') {
-    g.fillStyle = '#f7d02c'; g.strokeStyle = '#c9a412'; g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(-r * 0.7, 0); g.lineTo(-r * 1.5, -r * 0.4); g.lineTo(-r * 1.1, -r * 0.4);
-    g.lineTo(-r * 1.9, -r * 1.1); g.lineTo(-r * 1.2, -r * 0.7); g.lineTo(-r * 1.6, -r * 0.7);
-    g.closePath(); g.fill(); g.stroke();
-  } else if (sp.tail === 'flame') {
-    g.strokeStyle = '#f1923c'; g.lineWidth = r * 0.28; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(-r * 0.7, 0); g.quadraticCurveTo(-r * 1.3, -r * 0.3, -r * 1.4, -r * 0.7); g.stroke();
-    g.fillStyle = '#ff7430'; g.beginPath(); g.arc(-r * 1.45, -r * 0.85, r * 0.24, 0, 7); g.fill();
-    g.fillStyle = '#ffd34d'; g.beginPath(); g.arc(-r * 1.45, -r * 0.85, r * 0.12, 0, 7); g.fill();
-  } else if (sp.tail === 'leaf') {
-    g.fillStyle = '#3f8f3f';
-    g.save(); g.translate(-r * 1.1, -r * 0.2); g.rotate(-0.6);
-    g.beginPath(); g.ellipse(0, 0, r * 0.5, r * 0.2, 0, 0, 7); g.fill(); g.restore();
+// ── Official artwork via GitHub raw CDN (fast, cacheable) + local fallback chain ──
+const ART = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+const FRONT = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+const spriteCache = {};
+function spriteFor(id) {
+  if (spriteCache[id]) return spriteCache[id];
+  const rec = { img: new Image(), state: 'loading' };
+  rec.img.onload = () => { rec.state = 'ok'; };
+  rec.img.onerror = () => {
+    if (rec.state === 'loading') { rec.state = 'alt'; rec.img.src = FRONT(id); }
+    else rec.state = 'fail';
+  };
+  rec.img.src = ART(id);
+  spriteCache[id] = rec;
+  return rec;
+}
+function drawSprite(g, id, cx, cy, size, flip, sp) {
+  const rec = spriteFor(id);
+  g.save();
+  if (flip) { g.translate(cx, cy); g.scale(-1, 1); g.translate(-cx, -cy); }
+  if (rec.state === 'ok' || rec.state === 'alt') {
+    const w = size, h = size;
+    g.drawImage(rec.img, cx - w / 2, cy - h / 2, w, h);
+  } else {
+    drawFallbackMon(g, sp, cx, cy, size / 2.6); // clean canvas-drawn fallback — never breaks
   }
-  // rear extras
-  if (sp.extra === 'bulb') {
-    g.fillStyle = '#2e7d32'; g.beginPath(); g.ellipse(0, -r * 0.95, r * 0.75, r * 0.6, 0, 0, 7); g.fill();
-    g.strokeStyle = '#a5d6a7'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(0, -r * 1.3); g.lineTo(-r * 0.4, -r * 1.55); g.moveTo(0, -r * 1.3); g.lineTo(r * 0.4, -r * 1.55); g.stroke();
-  } else if (sp.extra === 'wing') {
-    g.fillStyle = '#9a855a';
-    g.beginPath(); g.moveTo(-r * 0.6, -r * 0.2); g.lineTo(-r * 1.4, -r * 0.75); g.lineTo(-r * 0.9, 0); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(r * 0.6, -r * 0.2); g.lineTo(r * 1.4, -r * 0.75); g.lineTo(r * 0.9, 0); g.closePath(); g.fill();
-  } else if (sp.extra === 'leaves') {
-    g.fillStyle = '#3f8f3f';
-    for (const s of [-1, 1]) {
-      g.save(); g.translate(s * r * 0.45, -r * 1.0); g.rotate(s * 0.7);
-      g.beginPath(); g.ellipse(0, 0, r * 0.45, r * 0.18, 0, 0, 7); g.fill(); g.restore();
-    }
-  }
-  // ears
-  if (sp.ear === 'point') {
-    for (const s of [-1, 1]) {
-      g.fillStyle = sp.body;
-      g.beginPath(); g.moveTo(s * r * 0.25, -r * 0.8); g.lineTo(s * r * 0.7, -r * 1.7); g.lineTo(s * r * 0.75, -r * 0.7); g.closePath(); g.fill();
-      g.fillStyle = '#222';
-      g.beginPath(); g.moveTo(s * r * 0.52, -r * 1.28); g.lineTo(s * r * 0.7, -r * 1.7); g.lineTo(s * r * 0.73, -r * 1.05); g.closePath(); g.fill();
-    }
-  } else if (sp.ear === 'round') {
-    g.fillStyle = sp.body;
-    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * r * 0.62, -r * 0.95, r * 0.26, 0, 7); g.fill(); }
-  } else if (sp.ear === 'antenna') {
-    g.strokeStyle = '#2e5d2e'; g.lineWidth = 3; g.fillStyle = '#f0a0a0';
-    for (const s of [-1, 1]) {
-      g.beginPath(); g.moveTo(s * r * 0.3, -r * 0.85); g.quadraticCurveTo(s * r * 0.55, -r * 1.5, s * r * 0.5, -r * 1.65); g.stroke();
-      g.beginPath(); g.arc(s * r * 0.5, -r * 1.7, r * 0.1, 0, 7); g.fill();
-    }
-  }
-  // body + belly
-  g.fillStyle = sp.body; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2;
+  g.restore();
+}
+// Procedural fallback creature (SVG-like clean canvas shapes)
+function drawFallbackMon(g, sp, cx, cy, r) {
+  g.save(); g.translate(cx, cy);
+  const grad = g.createRadialGradient(-r * .3, -r * .4, r * .1, 0, 0, r * 1.2);
+  grad.addColorStop(0, '#ffffff'); grad.addColorStop(.45, sp.col); grad.addColorStop(1, '#132418');
+  g.fillStyle = grad; g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 2;
   g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = sp.belly;
-  g.beginPath(); g.ellipse(0, r * 0.42, r * 0.55, r * 0.42, 0, 0, 7); g.fill();
-  // eyes
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.beginPath(); g.ellipse(0, r * .45, r * .55, r * .4, 0, 0, 7); g.fill();
+  g.fillStyle = sp.col;
+  g.beginPath(); g.moveTo(-r * .3, -r * .85); g.lineTo(-r * .55, -r * 1.5); g.lineTo(-r * .05, -r * .95); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(r * .3, -r * .85); g.lineTo(r * .55, -r * 1.5); g.lineTo(r * .05, -r * .95); g.closePath(); g.fill();
   for (const s of [-1, 1]) {
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(s * r * 0.35, -r * 0.18, r * 0.2, 0, 7); g.fill();
-    g.fillStyle = '#111'; g.beginPath(); g.arc(s * r * 0.35 + r * 0.06, -r * 0.16, r * 0.1, 0, 7); g.fill();
-  }
-  // cheeks + mouth
-  if (sp.cheeks) {
-    g.fillStyle = '#e04040';
-    for (const s of [-1, 1]) { g.beginPath(); g.arc(s * r * 0.68, r * 0.12, r * 0.15, 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(s * r * .35, -r * .18, r * .2, 0, 7); g.fill();
+    g.fillStyle = '#111'; g.beginPath(); g.arc(s * r * .35 + r * .05, -r * .16, r * .1, 0, 7); g.fill();
   }
   g.strokeStyle = '#333'; g.lineWidth = 2;
-  g.beginPath(); g.arc(0, r * 0.18, r * 0.22, 0.25, Math.PI - 0.25); g.stroke();
+  g.beginPath(); g.arc(0, r * .16, r * .22, .25, Math.PI - .25); g.stroke();
+  g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(r * .3) + 'px Arial'; g.textAlign = 'center';
+  g.fillText('#' + sp.id, 0, r * 1.5);
   g.restore();
 }
 
-// ── Map layout (single screen 24x16 tiles) ──
-const PATH_ROW = 8, PATH_COL = 6, PATH_COL2 = 3;
-const PAD = { x: 2, y: 3, w: 3, h: 2 };                 // blue healing pad tiles
-const HOUSE = { x: 1, y: 0, w: 5, h: 2 };              // blocked healing center building
-const TALL = [ { x: 15, y: 2, w: 7, h: 5 }, { x: 8, y: 10, w: 6, h: 5 }, { x: 16, y: 10, w: 6, h: 5 } ];
+// ── Species table (Gen-1 icons; Hebrew names, local stats — no API needed) ──
+const TYPE_COL = { 'מים': '#4aa3ff', 'אש': '#ff7430', 'דשא': '#57c850', 'חשמל': '#ffd34d', 'מעוף': '#98a8f0',
+  'רגיל': '#c8c8b0', 'אבן': '#b8a048', 'רוח': '#8070c0', 'לחימה': '#c03028' };
+const EFF = {
+  'מים':    { 'אש': 2, 'אבן': 2, 'מים': .5, 'דשא': .5 },
+  'אש':     { 'דשא': 2, 'חרק': 2, 'מים': .5, 'אש': .5, 'אבן': .5 },
+  'דשא':    { 'מים': 2, 'אבן': 2, 'אש': .5, 'דשא': .5, 'מעוף': .5 },
+  'חשמל':   { 'מים': 2, 'מעוף': 2, 'דשא': .5, 'חשמל': .5 },
+  'מעוף':   { 'דשא': 2, 'לחימה': 2, 'חשמל': .5, 'אבן': .5 },
+  'רגיל':   { 'אבן': .5, 'רוח': 0 },
+  'אבן':    { 'אש': 2, 'מעוף': 2 },
+  'רוח':    { 'רוח': 2, 'רגיל': 0 },
+  'לחימה':  { 'רגיל': 2, 'אבן': 2, 'מעוף': .5, 'רוח': .5 }
+};
+const eff = (a, d) => (EFF[a] && EFF[a][d]) || 1;
+function sp(id, name, type, hp, atk, def) { return { id, name, type, col: TYPE_COL[type] || '#9ab89a', base: { hp, atk, def } }; }
+const SPECIES = [
+  sp(1,   "בלבאזור",   'דשא',   45, 49, 49),
+  sp(4,   "צ'רמנדר",   'אש',    39, 52, 43),
+  sp(7,   "סקוורטל",   'מים',   44, 48, 65),
+  sp(16,  "פידג'י",     'מעוף',  40, 45, 40),
+  sp(19,  "ראטטה",     'רגיל',  30, 56, 35),
+  sp(25,  "פיקאצ'ו",    'חשמל',  35, 55, 40),
+  sp(37,  "ולפיקס",    'אש',    38, 41, 40),
+  sp(39,  "ג'יגליפאף", 'רגיל', 115, 45, 20),
+  sp(43,  "אודיש",      'דשא',   45, 50, 55),
+  sp(52,  "מיאו",       'רגיל',  40, 45, 35),
+  sp(54,  "פסידאק",     'מים',   50, 52, 48),
+  sp(58,  "גראולית",    'אש',    55, 70, 45),
+  sp(63,  "אברה",       'רוח',   25, 20, 15),
+  sp(66,  "מאצ'ופ",     'לחימה', 70, 80, 50),
+  sp(74,  "גאודוד",     'אבן',   40, 80, 100),
+  sp(92,  "גאסטלי",     'רוח',   30, 35, 30),
+  sp(129, "מג'יקארפ",   'מים',   20, 10, 55),
+  sp(133, "איאווי",     'רגיל',  55, 55, 50),
+  sp(143, "סנורלאקס",   'רגיל', 160, 110, 65),
+  sp(149, "דרגונייט",   'מעוף',  91, 134, 95)
+];
+const BY_ID = {};
+SPECIES.forEach(s => { BY_ID[s.id] = s; });
+const STARTER_IDS = [25, 1, 4];
+const WILD_IDS = [7, 16, 19, 37, 39, 43, 52, 54, 58, 63, 66, 74, 92, 129, 133, 143, 149]; // 17 species
+
+// ── Overworld layout (single-screen map) ──
+const PATH_ROW = 7, PATH_COL = 5, PATH_COL2 = 2;
+const PAD = { x: 2, y: 2, w: 3, h: 2 };
+const WATER = { x: 0, y: 10, w: 7, h: 5 };
+const TALL = [ { x: 12, y: 3, w: 7, h: 4 }, { x: 8, y: 9, w: 7, h: 5 }, { x: 17, y: 9, w: 6, h: 5 } ];
 const inRect = (t, r) => t.x >= r.x && t.x < r.x + r.w && t.y >= r.y && t.y < r.y + r.h;
 const inAny = (t, rs) => rs.some(r => inRect(t, r));
-const isPath = (tx, ty) => ty === PATH_ROW || tx === PATH_COL || (tx === PATH_COL2 && ty >= PAD.y && ty <= PATH_ROW);
-const passable = (tx, ty) => tx >= 0 && ty >= 0 && tx < COLS && ty < ROWS && !inRect({ x: tx, y: ty }, HOUSE);
-const padCenter = { x: (PAD.x + PAD.w / 2) * TILE, y: (PAD.y + PAD.h / 2) * TILE };
+const isPath = (tx, ty) => ty === PATH_ROW || tx === PATH_COL || tx === PATH_COL2;
+const isTree = (tx, ty) => !isPath(tx, ty) && !inRect({ x: tx, y: ty }, PAD) &&
+  !inRect({ x: tx, y: ty }, WATER) && !inAny({ x: tx, y: ty }, TALL) &&
+  tx > 1 && ty > 1 && hash(tx * 3 + 11, ty * 5 + 7) < 0.10;
+const passable = (tx, ty) => tx >= 0 && ty >= 0 && tx < COLS && ty < ROWS &&
+  !inRect({ x: tx, y: ty }, WATER) && !isTree(tx, ty);
 
 // ── Game state ──
 let mode = 'starter'; // starter | world | battle | msg
-let player = { x: 10 * TILE, y: 5 * TILE };
-let team = [];        // {key, lvl, xp, hp, maxhp, atk}
+let player = { x: PATH_COL2 * TILE + 3, y: (PATH_ROW - 0.3) * TILE, face: 1, walk: 0, moving: false };
+let team = [];        // {id, lvl, xp, hp, maxhp, atk, def, dispHp}
 let foe = null, busy = false;
-let shake = { side: '', until: 0 };
-let onPad = false, lastTile = '';
+let lastTile = '', onPad = false;
+let particles = [], ballAnim = null, hitFlash = { side: '', t0: 0 }, shakeT = 0;
+let lastMsg = '';
 
-function statsFor(key, lvl) {
-  const b = SPECIES[key].base;
-  return { maxhp: b.hp + lvl * 5, atk: b.atk + lvl * 2 };
+function statsFor(id, lvl) {
+  const b = BY_ID[id].base;
+  return { maxhp: b.hp + lvl * 6, atk: b.atk + lvl * 2, def: b.def + Math.floor(lvl * 1.2) };
 }
-function makeMon(key, lvl) {
-  const s = statsFor(key, lvl);
-  return { key, lvl, xp: 0, hp: s.maxhp, maxhp: s.maxhp, atk: s.atk };
+function makeMon(id, lvl) {
+  const s = statsFor(id, lvl);
+  return { id, lvl, xp: 0, hp: s.maxhp, maxhp: s.maxhp, atk: s.atk, def: s.def, dispHp: s.maxhp };
 }
-function xpNeed(lvl) { return lvl * 30; }
+function xpNeed(lvl) { return lvl * 35; }
 function active() { return team.find(m => m.hp > 0) || team[0]; }
-function save() { try { localStorage.setItem('pkxTeam', JSON.stringify({ team, x: player.x, y: player.y })); } catch (e) {} }
+function save() { try { localStorage.setItem('pkxAdv2', JSON.stringify({ team, x: player.x, y: player.y })); } catch (e) {} }
 
 // ── Input ──
 const keys = {};
@@ -210,20 +214,25 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-// ── Starter screen (cards with live canvas-drawn portraits) ──
+// ── Starter cards (official artwork with canvas fallback) ──
 function initStarters() {
   const wrap = $('starters');
-  STARTERS.forEach(key => {
-    const sp = SPECIES[key];
+  STARTER_IDS.forEach(id => {
+    const s = BY_ID[id];
     const card = document.createElement('div'); card.className = 'card';
-    const c = document.createElement('canvas'); c.width = c.height = 110;
-    drawMon(c.getContext('2d'), sp, 55, 65, 30, false);
-    card.appendChild(c);
-    const n = document.createElement('div'); n.className = 'cname'; n.textContent = sp.name; card.appendChild(n);
-    const t = document.createElement('div'); t.className = 'ctype'; t.textContent = 'סוג: ' + sp.type; card.appendChild(t);
+    const img = document.createElement('img'); img.alt = s.name;
+    img.onerror = () => { // offline: swap the image for a locally drawn portrait
+      const c = document.createElement('canvas'); c.width = c.height = 150;
+      drawFallbackMon(c.getContext('2d'), s, 75, 68, 42);
+      img.replaceWith(c);
+    };
+    img.src = ART(id);
+    card.appendChild(img);
+    const n = document.createElement('div'); n.className = 'cname'; n.textContent = s.name; card.appendChild(n);
+    const t = document.createElement('div'); t.className = 'ctype'; t.textContent = 'סוג: ' + s.type + ' | #' + id; card.appendChild(t);
     card.addEventListener('click', () => {
-      team = [makeMon(key, 5)];
-      player = { x: PATH_COL2 * TILE + 2, y: (PATH_ROW - 0.4) * TILE };
+      team = [makeMon(id, 5)];
+      player = { x: PATH_COL2 * TILE + 3, y: (PATH_ROW - 0.3) * TILE, face: 1, walk: 0, moving: false };
       save();
       $('starterScr').classList.add('hidden');
       mode = 'world';
@@ -235,226 +244,180 @@ function initStarters() {
 // ── World update ──
 function update(dt) {
   if (mode !== 'world') return;
-  const step = dt / 1000;
   let dx = 0, dy = 0;
   if (keys['ArrowLeft'] || keys['KeyA']) dx -= 1;
   if (keys['ArrowRight'] || keys['KeyD']) dx += 1;
   if (keys['ArrowUp'] || keys['KeyW']) dy -= 1;
   if (keys['ArrowDown'] || keys['KeyS']) dy += 1;
+  player.moving = !!(dx || dy);
+  if (dx) player.face = dx > 0 ? 1 : -1;
   if (dx || dy) {
-    const len = Math.hypot(dx, dy), spd = 130;
-    const nx = Math.max(0, Math.min(W - 20, player.x + dx / len * spd * step));
-    const ny = Math.max(0, Math.min(H - 20, player.y + dy / len * spd * step));
-    const tx = Math.floor((nx + 10) / TILE), ty = Math.floor((ny + 10) / TILE);
+    const len = Math.hypot(dx, dy), spd = 140;
+    player.walk += dt / 90;
+    const nx = clamp(player.x + dx / len * spd * dt / 1000, 0, W - 22);
+    const ny = clamp(player.y + dy / len * spd * dt / 1000, 0, H - 34);
+    const tx = Math.floor((nx + 11) / TILE), ty = Math.floor((ny + 17) / TILE);
     if (passable(tx, ty)) { player.x = nx; player.y = ny; }
-    const tileKey = tx + ',' + ty;
-    if (tileKey !== lastTile) {
-      lastTile = tileKey;
+    const key = tx + ',' + ty;
+    if (key !== lastTile) {
+      lastTile = key;
       const t = { x: tx, y: ty };
       if (inAny(t, TALL) && Math.random() < 0.3) { startBattle(); return; }
       const padNow = inRect(t, PAD);
       if (padNow && !onPad) {
-        team.forEach(m => { m.hp = m.maxhp; }); save();
-        toast('מרכז ריפוי ✚ — כל היצורים שלך התרפאו!');
+        team.forEach(m => { m.hp = m.maxhp; m.dispHp = m.maxhp; });
+        save();
       }
       onPad = padNow;
     }
   }
 }
 
-// ── World drawing ──
-function drawTile(tx, ty, px, py) {
-  const t = { x: tx, y: ty };
-  let base = '#58a858';
-  const h = hash(tx, ty);
-  ctx.fillStyle = base;
-  ctx.fillRect(px, py, TILE, TILE);
-  ctx.fillStyle = 'rgba(0,0,0,' + (h * 0.07).toFixed(3) + ')';
-  ctx.fillRect(px, py, TILE, TILE);
-  if (isPath(tx, ty)) { ctx.fillStyle = '#c8a86a'; ctx.fillRect(px, py, TILE, TILE); }
-  if (inRect(t, PAD)) { ctx.fillStyle = '#3f7fd8'; ctx.fillRect(px, py, TILE, TILE); }
-  if (inRect(t, HOUSE)) { ctx.fillStyle = '#b06060'; ctx.fillRect(px, py, TILE, TILE); }
-  if (inAny(t, TALL)) { // dark-green tall grass
-    ctx.fillStyle = '#2e6b34'; ctx.fillRect(px, py, TILE, TILE);
-    ctx.strokeStyle = '#1e4f26'; ctx.lineWidth = 2;
-    for (let i = 0; i < 4; i++) {
-      ctx.beginPath(); ctx.moveTo(px + 4 + i * 6, py + 22); ctx.lineTo(px + 6 + i * 6, py + 5 + (h * 4)); ctx.stroke();
+// ── Overworld rendering: layered, textured, animated ──
+function drawTile(tx, ty, t) {
+  const px = tx * TILE, py = ty * TILE, h = hash(tx, ty);
+  const isWater = inRect({ x: tx, y: ty }, WATER);
+  const isPad = inRect({ x: tx, y: ty }, PAD);
+  if (isWater) {
+    const g = ctx.createLinearGradient(px, py, px, py + TILE);
+    g.addColorStop(0, '#2f6fb4'); g.addColorStop(1, '#1d4c86');
+    ctx.fillStyle = g; ctx.fillRect(px, py, TILE, TILE);
+    const wob = Math.sin(t / 450 + tx * 1.3 + ty * 0.9);
+    ctx.fillStyle = 'rgba(150,215,255,' + (0.16 + 0.12 * (wob * .5 + .5)).toFixed(3) + ')';
+    ctx.fillRect(px, py + 8 + wob * 5, TILE, 4);
+    if (h < .12) { // sparkle
+      const tw = (Math.sin(t / 260 + h * 40) + 1) / 2;
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.25 + tw * .5).toFixed(3) + ')';
+      ctx.fillRect(px + 8 + h * 12, py + 6 + wob * 8, 3, 3);
+    }
+    return;
+  }
+  // lush shaded grass base
+  const g2 = ctx.createLinearGradient(px, py, px, py + TILE);
+  const v = h * 0.10;
+  g2.addColorStop(0, 'rgb(' + Math.round(96 - v * 90) + ',' + Math.round(178 - v * 60) + ',' + Math.round(96 - v * 70) + ')');
+  g2.addColorStop(1, 'rgb(' + Math.round(72 - v * 60) + ',' + Math.round(148 - v * 50) + ',' + Math.round(76 - v * 55) + ')');
+  ctx.fillStyle = g2; ctx.fillRect(px, py, TILE, TILE);
+  if (h > .9) { // tiny flowers
+    ctx.fillStyle = h > .95 ? '#ffe08a' : '#ff9ab0';
+    ctx.fillRect(px + h * 18, py + (1 - h) * 20, 3, 3);
+  }
+  if (isPath(tx, ty)) { // stone pathway
+    ctx.fillStyle = '#b9ab90'; ctx.fillRect(px, py, TILE, TILE);
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(px, py, TILE, TILE);
+    for (let i = 0; i < 3; i++) {
+      const hh = hash(tx * 7 + i, ty * 13 + i);
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.10 + hh * 0.12).toFixed(3) + ')';
+      ctx.beginPath(); ctx.ellipse(px + 5 + hh * 20, py + 4 + (1 - hh) * 20, 4 + hh * 3, 3 + (1 - hh) * 2, 0, 0, 7); ctx.fill();
     }
   }
+  if (isPad) { // glowing healing pad
+    ctx.fillStyle = '#2f5fae'; ctx.fillRect(px, py, TILE, TILE);
+  }
+  if (inAny({ x: tx, y: ty }, TALL)) { // swaying tall grass
+    ctx.fillStyle = '#2e6b34'; ctx.fillRect(px, py, TILE, TILE);
+    const sway = Math.sin(t / 300 + tx * .8 + ty * .5) * 3;
+    ctx.strokeStyle = '#1c4a22'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const bx = px + 5 + i * 7;
+      ctx.beginPath(); ctx.moveTo(bx, py + 28);
+      ctx.quadraticCurveTo(bx + sway * .5, py + 14, bx + sway + (i % 2 ? 2 : -2), py + 4 + hash(tx + i, ty) * 5);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(120,220,140,.5)';
+    ctx.beginPath(); ctx.moveTo(px + 3, py + 27); ctx.lineTo(px + TILE - 3, py + 27); ctx.stroke();
+  }
 }
-function drawWorld() {
+function drawTree(px, py, t, h) {
+  const sway = Math.sin(t / 700 + h * 6) * 1.5;
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  ctx.beginPath(); ctx.ellipse(px + 15, py + 27, 12, 5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#6b4a2a'; ctx.fillRect(px + 12, py + 12, 6, 15);
+  const layers = [[0, -2, 14, '#1d5c28'], [0, -12, 11, '#267a33'], [sway * .4, -20, 8, '#31a241']];
+  for (const [ox, oy, r, col] of layers) {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(px + 15 + ox + sway * (r / 14), py + 15 + oy, r, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  ctx.beginPath(); ctx.arc(px + 11 + sway, py + -6 + 8, 4, 0, 7); ctx.fill();
+}
+function drawTrainer(t) {
+  const px = player.x, py = player.y;
+  const step = player.moving ? Math.sin(player.walk) : 0;
+  ctx.save();
+  if (player.face < 0) { ctx.translate(px + 11, py); ctx.scale(-1, 1); ctx.translate(-(px + 11), -py); }
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(px + 11, py + 31, 10, 4, 0, 0, 7); ctx.fill();
+  // legs with walking swing
+  ctx.fillStyle = '#28406e';
+  ctx.fillRect(px + 6, py + 22, 5, 9 + step * 2);
+  ctx.fillRect(px + 12, py + 22, 5, 9 - step * 2);
+  ctx.fillStyle = '#222';
+  ctx.fillRect(px + 5, py + 30 + step * 2, 6, 3);
+  ctx.fillRect(px + 12, py + 30 - step * 2, 6, 3);
+  // body + arm swing
+  ctx.fillStyle = '#d84040'; ctx.fillRect(px + 5, py + 12, 13, 10);
+  ctx.fillStyle = '#f8d0a0';
+  ctx.fillRect(px + 4 - step, py + 14, 3, 7);
+  ctx.fillRect(px + 16 + step, py + 14, 3, 7);
+  // head + cap + face
+  ctx.fillStyle = '#f8d0a0'; ctx.fillRect(px + 6, py + 3, 11, 9);
+  ctx.fillStyle = '#e04040';
+  ctx.beginPath(); ctx.arc(px + 11.5, py + 4, 7, Math.PI, 0); ctx.fill();
+  ctx.fillRect(px + 4, py + 3, 16, 2.5);
+  ctx.fillStyle = '#222'; ctx.fillRect(px + 13, py + 7, 2, 2);
+  ctx.restore();
+}
+function drawWorld(t) {
   for (let ty = 0; ty < ROWS; ty++)
     for (let tx = 0; tx < COLS; tx++)
-      drawTile(tx, ty, tx * TILE, ty * TILE);
-  // healing center building facade
-  const hx = HOUSE.x * TILE, hy = HOUSE.y * TILE, hw = HOUSE.w * TILE;
-  ctx.fillStyle = '#e8d8b8'; ctx.fillRect(hx + 6, hy + 18, hw - 12, 26);
-  ctx.fillStyle = '#c04040';
-  ctx.beginPath(); ctx.moveTo(hx, hy + 20); ctx.lineTo(hx + hw / 2, hy + 2); ctx.lineTo(hx + hw, hy + 20); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#7a4a2a'; ctx.fillRect(hx + hw / 2 - 6, hy + 30, 12, 14);
-  // healing pad cross
+      drawTile(tx, ty, t);
+  // trees on top of terrain
+  for (let ty = 0; ty < ROWS; ty++)
+    for (let tx = 0; tx < COLS; tx++)
+      if (isTree(tx, ty)) drawTree(tx * TILE, ty * TILE, t, hash(tx, ty));
+  // glowing healing pad: pulsing halo + cross + label
+  const pcx = (PAD.x + PAD.w / 2) * TILE, pcy = (PAD.y + PAD.h / 2) * TILE;
+  const pulse = (Math.sin(t / 320) + 1) / 2;
+  const halo = ctx.createRadialGradient(pcx, pcy, 4, pcx, pcy, 55);
+  halo.addColorStop(0, 'rgba(120,200,255,' + (0.35 + pulse * .35).toFixed(3) + ')');
+  halo.addColorStop(1, 'rgba(120,200,255,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(pcx - 60, pcy - 60, 120, 120);
   ctx.fillStyle = '#fff';
-  ctx.fillRect(padCenter.x - 4, padCenter.y - 14, 8, 28);
-  ctx.fillRect(padCenter.x - 14, padCenter.y - 4, 28, 8);
-  // player trainer (canvas shapes)
-  const px = player.x, py = player.y;
-  ctx.fillStyle = 'rgba(0,0,0,.3)';
-  ctx.beginPath(); ctx.ellipse(px + 10, py + 19, 9, 4, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#e04040'; ctx.beginPath(); ctx.arc(px + 10, py + 6, 7, Math.PI, 0); ctx.fill();
-  ctx.fillRect(px + 3, py + 5, 14, 3);
-  ctx.fillStyle = '#f8d0a0'; ctx.fillRect(px + 5, py + 6, 10, 6);
-  ctx.fillStyle = '#3050c0'; ctx.fillRect(px + 4, py + 12, 12, 8);
+  ctx.fillRect(pcx - 5, pcy - 16, 10, 32);
+  ctx.fillRect(pcx - 16, pcy - 5, 32, 10);
+  ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#dff4ff';
+  ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+  ctx.fillText('מרכז ריפוי', pcx, PAD.y * TILE - 6);
+  ctx.shadowBlur = 0;
+  drawTrainer(t);
 }
 
 // ── Battle ──
 function startBattle() {
-  const key = WILD_POOL[Math.floor(Math.random() * WILD_POOL.length)];
+  const id = WILD_IDS[Math.floor(Math.random() * WILD_IDS.length)];
   const lvl = Math.max(2, active().lvl + Math.floor(rnd(-2, 2)));
-  foe = makeMon(key, lvl);
+  foe = makeMon(id, lvl);
+  foe.dispHp = foe.maxhp;
+  particles = []; ballAnim = null; hitFlash = { side: '', t0: 0 };
   mode = 'battle';
   $('bActs').classList.add('on');
-  setBtns(false);
-  renderBattle('יצור פראי ' + SPECIES[foe.key].name + ' (רמה ' + foe.lvl + ') הופיע!');
+  setBtns(true);
+  renderBattle('פוקימון פראי ' + BY_ID[foe.id].name + ' (רמה ' + foe.lvl + ') הופיע!');
 }
-function setBtns(on) { ['aAtk', 'aBall', 'aHeal', 'aRun'].forEach(id => $(id).disabled = !on); }
+function setBtns(on) { ['aAtk', 'aBall', 'aHeal', 'aRun'].forEach(id => { $(id).disabled = !on; }); }
 function endBattle() {
   $('bActs').classList.remove('on');
   if (team.every(m => m.hp <= 0)) {
-    team.forEach(m => { m.hp = m.maxhp; });
-    player = { x: PATH_COL2 * TILE + 2, y: (PAD.y + PAD.h + 0.5) * TILE };
+    team.forEach(m => { m.hp = m.maxhp; m.dispHp = m.maxhp; });
+    player = { x: PATH_COL2 * TILE + 3, y: (PAD.y + PAD.h + 0.4) * TILE, face: 1, walk: 0, moving: false };
     save();
-    showMsg('הפסד 💫', 'כל היצורים שלך התעלפו. התרפאת וחזרת למרכז הריפוי.');
+    showMsg('הפסד 💫', 'כל הפוקימונים התעלפו. התרפאת וחזרת למרכז הריפוי.');
     return;
   }
   mode = 'world';
 }
-function drawBar(x, y, w, pct, col) {
-  ctx.fillStyle = '#222'; ctx.fillRect(x - 2, y - 2, w + 4, 12);
-  ctx.fillStyle = '#555'; ctx.fillRect(x, y, w, 8);
-  ctx.fillStyle = col; ctx.fillRect(x, y, Math.max(0, w * Math.min(1, pct)), 8);
-}
-function renderBattle(msg) {
-  lastMsg = msg;
-  // backdrop
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#7ab8e8'); sky.addColorStop(1, '#cfe8c8');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#a8d890';
-  ctx.beginPath(); ctx.ellipse(460, 190, 110, 22, 0, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(150, 330, 120, 24, 0, 0, 7); ctx.fill();
-  const me = active(), msp = SPECIES[me.key], fsp = SPECIES[foe.key];
-  const now = performance.now();
-  const fsh = shake.side === 'foe' && now < shake.until ? Math.sin(now / 30) * 8 : 0;
-  const msh = shake.side === 'mine' && now < shake.until ? Math.sin(now / 30) * 8 : 0;
-  drawMon(ctx, fsp, 460 + fsh, 130, 52, false);
-  drawMon(ctx, msp, 150 + msh, 285, 58, true);
-  // foe info (top-right) / mine info (bottom-left area)
-  ctx.textAlign = 'right'; ctx.fillStyle = '#123'; ctx.font = 'bold 15px Arial';
-  ctx.fillText(fsp.name + '  רמה ' + foe.lvl, 575, 210);
-  drawBar(385, 220, 180, foe.hp / foe.maxhp, foe.hp / foe.maxhp < 0.3 ? '#e05050' : '#39d353');
-  ctx.textAlign = 'left';
-  ctx.fillText(msp.name + '  רמה ' + me.lvl, 25, 345);
-  drawBar(25, 355, 180, me.hp / me.maxhp, me.hp / me.maxhp < 0.3 ? '#e05050' : '#39d353');
-  drawBar(25, 372, 180, me.xp / xpNeed(me.lvl), '#3aa0e8');
-  // message box
-  ctx.fillStyle = 'rgba(6,14,10,.75)';
-  ctx.strokeStyle = '#2c5a3a'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.rect(90, 240, 420, 44); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#eef8ee'; ctx.textAlign = 'center'; ctx.font = 'bold 15px Arial';
-  ctx.fillText(msg, 300, 267);
-}
-function flash(side) { shake = { side, until: performance.now() + 450 }; }
-function dmgTo(atk, lvl, aType, dKey) {
-  const mult = eff(aType, SPECIES[dKey].type);
-  return Math.max(1, Math.floor((atk * 0.5 + lvl) * mult * rnd(0.85, 1.15)));
-}
-async function foeTurn(msg) {
-  renderBattle(msg);
-  await wait(900);
-  if (mode !== 'battle') return;
-  const me = active();
-  const d = dmgTo(foe.atk, foe.lvl, SPECIES[foe.key].type, me.key);
-  me.hp = Math.max(0, me.hp - d);
-  flash('mine');
-  renderBattle(SPECIES[foe.key].name + ' תקף! נגרם לך ' + d + ' נזק.');
-  await wait(900);
-  if (me.hp <= 0) {
-    const next = team.find(m => m.hp > 0);
-    if (!next) { endBattle(); return; }
-    renderBattle(SPECIES[me.key].name + ' התעלף! ' + SPECIES[next.key].name + ' יוצא לקרב.');
-    await wait(1000);
-  }
-  setBtns(true);
-}
-$('aAtk').addEventListener('click', async () => {
-  if (busy || mode !== 'battle') return; busy = true; setBtns(false);
-  const me = active();
-  const d = dmgTo(me.atk, me.lvl, SPECIES[me.key].type, foe.key);
-  foe.hp = Math.max(0, foe.hp - d);
-  flash('foe');
-  renderBattle(SPECIES[me.key].name + ' תקף! נגרם ' + d + ' נזק.');
-  await wait(900);
-  if (foe.hp <= 0) {
-    const gain = foe.lvl * 25;
-    me.xp += gain;
-    renderBattle(SPECIES[foe.key].name + ' התעלף! קיבלת ' + gain + ' נסיון.');
-    await wait(1000);
-    while (me.xp >= xpNeed(me.lvl)) {
-      me.xp -= xpNeed(me.lvl); me.lvl++;
-      const s = statsFor(me.key, me.lvl);
-      me.maxhp = s.maxhp; me.atk = s.atk; me.hp = Math.min(s.maxhp, me.hp + 15);
-      flash('mine');
-      renderBattle('שדרוג! ' + SPECIES[me.key].name + ' עלה לרמה ' + me.lvl + '! 🎉');
-      await wait(1000);
-    }
-    save(); endBattle(); busy = false; return;
-  }
-  await foeTurn('היריב מתכונן להתקפה...');
-  busy = false;
-});
-$('aBall').addEventListener('click', async () => {
-  if (busy || mode !== 'battle') return; busy = true; setBtns(false);
-  renderBattle('זרקת כדור פוקימון...');
-  await wait(800);
-  const chance = 0.2 + 0.6 * (1 - foe.hp / foe.maxhp);
-  if (team.length < 6 && Math.random() < chance) {
-    team.push({ key: foe.key, lvl: foe.lvl, xp: 0, hp: foe.hp, maxhp: foe.maxhp, atk: foe.atk });
-    save();
-    renderBattle('תפסת את ' + SPECIES[foe.key].name + '! נוסף לקבוצה 🎉');
-    await wait(1200);
-    endBattle(); busy = false; return;
-  }
-  await foeTurn(team.length >= 6 ? 'הקבוצה מלאה! הכדור נכשל...' : 'היצור ברח מהכדור!');
-  busy = false;
-});
-$('aHeal').addEventListener('click', async () => {
-  if (busy || mode !== 'battle') return; busy = true; setBtns(false);
-  const me = active();
-  if (me.hp >= me.maxhp) {
-    renderBattle('ה-HP כבר מלא!');
-    await wait(800); setBtns(true); busy = false; return;
-  }
-  me.hp = Math.min(me.maxhp, me.hp + 50);
-  flash('mine');
-  renderBattle(SPECIES[me.key].name + ' התרפא ב-50 HP!');
-  await wait(900);
-  await foeTurn('היריב מנצל את ההזדמנות...');
-  busy = false;
-});
-$('aRun').addEventListener('click', async () => {
-  if (busy || mode !== 'battle') return; busy = true; setBtns(false);
-  if (Math.random() < 0.8) {
-    renderBattle('ברחת בהצלחה חזרה למפה!');
-    await wait(800);
-    endBattle(); busy = false; return;
-  }
-  renderBattle('הבריחה נכשלה!');
-  await wait(800);
-  await foeTurn('היריב תוקף!');
-  busy = false;
-});
-
-// ── Messages & toast ──
 function showMsg(title, body) {
   mode = 'msg';
   $('msgTitle').textContent = title;
@@ -462,39 +425,243 @@ function showMsg(title, body) {
   $('msgScr').classList.remove('hidden');
 }
 $('msgBtn').addEventListener('click', () => { $('msgScr').classList.add('hidden'); mode = 'world'; });
-let toastTimer = null;
-function toast(t) {
-  const el = $('toast');
-  el.textContent = t; el.style.opacity = '1';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2200);
-}
 
-// ── Main loop ──
-let lastMsg = '';
-function drawBattle() { // draws the current battle state (used for redraws)
-  const keep = lastMsg;
-  renderBattle(keep);
+function spawnBeam(color) {
+  const from = { x: 190, y: 295 }, to = { x: 520, y: 175 };
+  for (let i = 0; i < 46; i++) {
+    const p = i / 46;
+    particles.push({ x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p,
+      vx: (to.x - from.x) / 46 / 3, vy: (to.y - from.y) / 46 / 3 - .3, life: 1, color, size: 4 + Math.random() * 3 });
+  }
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2.4;
+    particles.push({ x: to.x, y: to.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color, size: 3 });
+  }
 }
+function spawnHealSparkles() {
+  for (let i = 0; i < 26; i++) {
+    particles.push({ x: 190 + rnd(-70, 70), y: 330 + rnd(-20, 30), vx: rnd(-.3, .3), vy: rnd(-1.6, -.6),
+      life: 1, color: '#57e389', size: 3 + Math.random() * 3 });
+  }
+}
+function drawParticles(dt) {
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    p.x += p.vx * dt / 16; p.y += p.vy * dt / 16; p.life -= dt / 620;
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawBall(t) {
+  if (!ballAnim) return;
+  const b = ballAnim;
+  let x = b.x, y = b.y, rot = 0;
+  if (b.phase === 'fly') {
+    const p = Math.min(1, (t - b.t0) / 550);
+    x = 210 + (500 - 210) * p;
+    y = 320 - Math.sin(p * Math.PI) * 130 - (320 - 175) * p;
+    if (p >= 1) { b.phase = 'shake'; b.t0 = t; b.count = 0; }
+  } else if (b.phase === 'shake') {
+    x = 500; y = 175;
+    rot = Math.sin((t - b.t0) / 90) * .5;
+    if (t - b.t0 > 320 * 3) { b.phase = b.result; b.t0 = t; }
+  } else if (b.phase === 'burst') {
+    x = 500; y = 175;
+    if (t - b.t0 > 500) ballAnim = null;
+  }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e04040'; ctx.beginPath(); ctx.arc(0, 0, 13, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#222'; ctx.fillRect(-13, -2, 26, 4);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawBar(x, y, w, pct, back, front) {
+  pct = clamp(pct, 0, 1);
+  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(x - 3, y - 3, w + 6, 14);
+  ctx.fillStyle = back; ctx.fillRect(x, y, w, 8);
+  ctx.fillStyle = front; ctx.fillRect(x, y, Math.round(w * pct), 8);
+}
+function renderBattle(msg) {
+  lastMsg = msg;
+  const me = active();
+  const msp = BY_ID[me.id], fsp = BY_ID[foe.id];
+  // scene
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#6ea8e8'); sky.addColorStop(.65, '#bfe0f0'); sky.addColorStop(1, '#d8ecd0');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#9fd08a';
+  ctx.beginPath(); ctx.ellipse(0, 120, 180, 60, 0, Math.PI, 0); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(700, 90, 220, 70, 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#a8d890';
+  ctx.beginPath(); ctx.ellipse(530, 235, 130, 26, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(185, 355, 140, 28, 0, 0, 7); ctx.fill();
+  // sprites (official artwork, flipped player side)
+  drawSprite(ctx, foe.id, 525, 165, 210, false, fsp);
+  drawSprite(ctx, me.id, 185, 280, 220, true, msp);
+  // hit flash overlay
+  const t = performance.now();
+  if (hitFlash.side && t - hitFlash.t0 < 260) {
+    const a = 1 - (t - hitFlash.t0) / 260;
+    ctx.fillStyle = 'rgba(255,255,255,' + (a * .75).toFixed(3) + ')';
+    if (hitFlash.side === 'foe') ctx.fillRect(415, 55, 220, 220);
+    else ctx.fillRect(75, 165, 220, 220);
+  }
+  drawParticles(16);
+  drawBall(t);
+  // foe panel (top-right) and mine panel (bottom-right of sprite)
+  ctx.font = 'bold 15px Arial'; ctx.fillStyle = '#123';
+  ctx.textAlign = 'right';
+  ctx.fillText(fsp.name + '   רמה ' + foe.lvl + '  |  ' + fsp.type, 670, 40);
+  drawBar(440, 50, 220, foe.dispHp / foe.maxhp, '#555', foe.hp / foe.maxhp < .3 ? '#e05050' : '#39d353');
+  ctx.textAlign = 'left';
+  ctx.fillText(msp.name + '   רמה ' + me.lvl + '  |  ' + msp.type, 40, 385);
+  drawBar(40, 396, 220, me.dispHp / me.maxhp, '#555', me.hp / me.maxhp < .3 ? '#e05050' : '#39d353');
+  drawBar(40, 413, 220, me.xp / xpNeed(me.lvl), '#333', '#3aa0e8');
+  // Hebrew battle log box
+  ctx.fillStyle = 'rgba(8,18,12,.82)';
+  ctx.strokeStyle = '#2c5a3a'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(300, 30, 370, 60, 10); else ctx.rect(300, 30, 370, 60);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#eef8ee'; ctx.textAlign = 'center'; ctx.font = 'bold 15px Arial';
+  ctx.fillText(msg.length > 52 ? msg.slice(0, 52) + '…' : msg, 485, 65);
+}
+function dmgFrom(a, d) {
+  const mult = eff(BY_ID[a.id].type, BY_ID[d.id].type);
+  const raw = (a.atk * .6 + a.lvl * 1.4) * mult * rnd(.85, 1.15) - d.def * .18;
+  return { dmg: Math.max(1, Math.round(raw)), mult };
+}
+async function foeCounter(delayMsg) {
+  renderBattle(delayMsg);
+  await wait(600); // counter-attack lands 600ms after the player's action
+  if (mode !== 'battle') return;
+  const me = active();
+  const r = dmgFrom(foe, me);
+  me.hp = Math.max(0, me.hp - r.dmg);
+  hitFlash = { side: 'mine', t0: performance.now() };
+  renderBattle(BY_ID[foe.id].name + ' התקיף בחזרה! נגרם לך ' + r.dmg + ' נזק.');
+  await wait(650);
+  if (me.hp <= 0) {
+    const next = team.find(m => m.hp > 0);
+    if (!next) { endBattle(); return; }
+    renderBattle(BY_ID[me.id].name + ' התעלף! ' + BY_ID[next.id].name + ' יוצא לקרב.');
+    await wait(900);
+  }
+  setBtns(true);
+}
+$('aAtk').addEventListener('click', async () => {
+  if (busy || mode !== 'battle') return;
+  busy = true; setBtns(false);
+  const me = active();
+  spawnBeam(TYPE_COL[BY_ID[me.id].type] || '#fff');
+  renderBattle(BY_ID[me.id].name + ' משגר מתקפת ' + BY_ID[me.id].type + '!');
+  await wait(420);
+  const r = dmgFrom(me, foe);
+  foe.hp = Math.max(0, foe.hp - r.dmg);
+  hitFlash = { side: 'foe', t0: performance.now() };
+  renderBattle(BY_ID[me.id].name + ' תקף! נגרם ' + r.dmg + ' נזק' +
+    (r.mult > 1 ? ' — יעילות גבוהה!' : r.mult === 0 ? ' — אין אפקט…' : r.mult < 1 ? ' — לא יעיל.' : '.'));
+  await wait(600);
+  if (foe.hp <= 0) {
+    const gain = foe.lvl * 30;
+    me.xp += gain;
+    renderBattle(BY_ID[foe.id].name + ' התעלף! קיבלת ' + gain + ' נסיון.');
+    await wait(950);
+    while (me.xp >= xpNeed(me.lvl)) {
+      me.xp -= xpNeed(me.lvl); me.lvl++;
+      const s = statsFor(me.id, me.lvl);
+      me.maxhp = s.maxhp; me.atk = s.atk; me.def = s.def;
+      me.hp = Math.min(s.maxhp, me.hp + 20);
+      renderBattle('שדרוג! ' + BY_ID[me.id].name + ' עלה לרמה ' + me.lvl + '! 🎉');
+      await wait(950);
+    }
+    save();
+    endBattle();
+    busy = false;
+    return;
+  }
+  await foeCounter('היריב מתכונן להתקפה…');
+  busy = false;
+});
+$('aBall').addEventListener('click', async () => {
+  if (busy || mode !== 'battle') return;
+  busy = true; setBtns(false);
+  ballAnim = { phase: 'fly', t0: performance.now(), x: 210, y: 320, result: 'burst' };
+  renderBattle('זרקת כדור פוקימון!');
+  await wait(560);
+  const chance = 0.25 + 0.6 * (1 - foe.hp / foe.maxhp);
+  const caught = team.length < 6 && Math.random() < chance;
+  ballAnim.result = caught ? 'burst' : 'burst';
+  await wait(960); // ball shakes three times
+  if (caught) {
+    team.push({ id: foe.id, lvl: foe.lvl, xp: 0, hp: foe.hp, maxhp: foe.maxhp, atk: foe.atk, def: foe.def, dispHp: foe.hp });
+    save();
+    renderBattle('תפסת את ' + BY_ID[foe.id].name + '! נוסף לקבוצה שלך 🎉');
+    await wait(1100);
+    ballAnim = null;
+    endBattle();
+    busy = false;
+    return;
+  }
+  ballAnim = null;
+  await foeCounter(team.length >= 6 ? 'הקבוצה מלאה — הכדור נכשל!' : 'הפוקימון ברח מהכדור!');
+  busy = false;
+});
+$('aHeal').addEventListener('click', async () => {
+  if (busy || mode !== 'battle') return;
+  busy = true; setBtns(false);
+  const me = active();
+  if (me.hp >= me.maxhp) {
+    renderBattle('ה-HP של ' + BY_ID[me.id].name + ' כבר מלא!');
+    await wait(750); setBtns(true); busy = false; return;
+  }
+  me.hp = Math.min(me.maxhp, me.hp + 40);
+  spawnHealSparkles();
+  hitFlash = { side: 'mine', t0: performance.now() };
+  renderBattle(BY_ID[me.id].name + ' התרפא ב-40 HP! 🧪');
+  await wait(700);
+  await foeCounter('היריב מנצל את ההפסקה…');
+  busy = false;
+});
+$('aRun').addEventListener('click', async () => {
+  if (busy || mode !== 'battle') return;
+  busy = true; setBtns(false);
+  renderBattle('ברחת בהצלחה חזרה למפה!');
+  await wait(500);
+  endBattle();
+  busy = false;
+});
+
+// ── Main loop (smooth HP bars lerp toward true values) ──
 let last = 0;
 function loop(ts) {
   const dt = Math.min(50, ts - (last || ts)); last = ts;
   update(dt);
-  if (mode === 'battle') drawBattle();
-  else if (mode === 'world') drawWorld();
+  if (mode === 'battle') {
+    for (const m of team.concat([foe])) {
+      if (m && m.dispHp !== undefined) m.dispHp += (m.hp - m.dispHp) * Math.min(1, dt / 240);
+      if (m && Math.abs((m.dispHp ?? 0) - m.hp) < .6) m.dispHp = m.hp;
+    }
+    renderBattle(lastMsg);
+  } else if (mode === 'world') {
+    drawWorld(ts);
+  }
   requestAnimationFrame(loop);
 }
-
-requestAnimationFrame(loop); // start the frame loop
+requestAnimationFrame(loop);
 
 // ── Boot: restore save or starter screen ──
 (function boot() {
   try {
-    const raw = localStorage.getItem('pkxTeam');
+    const raw = localStorage.getItem('pkxAdv2');
     if (raw) {
       const s = JSON.parse(raw);
-      if (s.team && s.team.length) {
-        team = s.team; player = { x: s.x, y: s.y };
+      if (s.team && s.team.length && s.team.every(m => BY_ID[m.id])) {
+        team = s.team.map(m => Object.assign({ dispHp: m.hp }, m));
+        player = { x: s.x, y: s.y, face: 1, walk: 0, moving: false };
         $('starterScr').classList.add('hidden');
         mode = 'world';
         return;
