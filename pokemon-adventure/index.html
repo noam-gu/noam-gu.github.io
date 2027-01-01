@@ -313,10 +313,14 @@ function xpNeed(lvl) { return lvl * 35; }
 function canEvolve(m) { return !!(EVOLVE[m.id] && m.lvl >= EVOLVE[m.id].lvl); }
 function evolveMon(m) { // next stage: new id/name/sprite + boosted stats
   const from = BY_ID[m.id];
-  m.id = EVOLVE[m.id].to;
+  const to = EVOLVE[m.id].to;
+  const final = (STAGE[to] || 1) === 3; // ultimate tier gets the strongest boost
+  m.id = to;
   const s = statsFor(m.id, m.lvl);
-  m.maxhp = Math.round(s.maxhp * 1.4); m.atk = Math.round(s.atk * 1.4); m.def = Math.round(s.def * 1.2);
-  m.hp = Math.min(m.maxhp, m.hp + Math.round(s.maxhp * .4)); m.dispHp = m.hp;
+  const fac = final ? 1.5 : 1.4;
+  m.maxhp = Math.round(s.maxhp * fac); m.atk = Math.round(s.atk * fac);
+  m.def = Math.round(s.def * (final ? 1.3 : 1.2));
+  m.hp = Math.min(m.maxhp, m.hp + Math.round(s.maxhp * (final ? .5 : .4))); m.dispHp = m.hp;
   save();
   return from;
 }
