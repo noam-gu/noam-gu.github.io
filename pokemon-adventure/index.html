@@ -98,7 +98,7 @@
   <button class="btn red" id="aRun">בריחה 🏃</button>
   <button class="btn gray" id="aSwap">החלף פוקימון 🔄</button>
 </div>
-<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | אגם המים חסום | E/כפתור פוקימון — הקבוצה שלי | 🪙 ניצחון = +15, ריפוי = 10</p>
+<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | שפת האגם = פוקימוני מים | E/כפתור פוקימון — הקבוצה שלי | 🪙 ניצחון = +15, ריפוי = 10</p>
 <div id="dpad">
   <button data-d="up" style="grid-area:up">▲</button>
   <button data-d="left" style="grid-area:left">◀</button>
@@ -171,7 +171,7 @@ function drawFallbackMon(g, sp, cx, cy, r) {
 
 // ── Species table (Gen-1 icons; Hebrew names, local stats — no API needed) ──
 const TYPE_COL = { 'מים': '#4aa3ff', 'אש': '#ff7430', 'דשא': '#57c850', 'חשמל': '#ffd34d', 'מעוף': '#98a8f0',
-  'רגיל': '#c8c8b0', 'אבן': '#b8a048', 'רוח': '#8070c0', 'לחימה': '#c03028' };
+  'רגיל': '#c8c8b0', 'אבן': '#b8a048', 'רוח': '#8070c0', 'לחימה': '#c03028', 'חרק': '#a8b820' };
 const EFF = {
   'מים':    { 'אש': 2, 'אבן': 2, 'מים': .5, 'דשא': .5 },
   'אש':     { 'דשא': 2, 'חרק': 2, 'מים': .5, 'אש': .5, 'אבן': .5 },
@@ -181,7 +181,8 @@ const EFF = {
   'רגיל':   { 'אבן': .5, 'רוח': 0 },
   'אבן':    { 'אש': 2, 'מעוף': 2 },
   'רוח':    { 'רוח': 2, 'רגיל': 0 },
-  'לחימה':  { 'רגיל': 2, 'אבן': 2, 'מעוף': .5, 'רוח': .5 }
+  'לחימה':  { 'רגיל': 2, 'אבן': 2, 'מעוף': .5, 'רוח': .5 },
+  'חרק':    { 'דשא': 2, 'אש': .5, 'מעוף': .5 }
 };
 const eff = (a, d) => (EFF[a] && EFF[a][d]) || 1;
 function sp(id, name, type, hp, atk, def) { return { id, name, type, col: TYPE_COL[type] || '#9ab89a', base: { hp, atk, def } }; }
@@ -195,6 +196,8 @@ const SPECIES = [
   sp(37,  "ולפיקס",    'אש',    38, 41, 40),
   sp(39,  "ג'יגליפאף", 'רגיל', 115, 45, 20),
   sp(43,  "אודיש",      'דשא',   45, 50, 55),
+  sp(10,  "קטרפי",      'חרק',   45, 30, 35),
+  sp(15,  "בידריל",      'חרק',   65, 90, 40),
   sp(52,  "מיאו",       'רגיל',  40, 45, 35),
   sp(54,  "פסידאק",     'מים',   50, 52, 48),
   sp(58,  "גראולית",    'אש',    55, 70, 45),
@@ -203,6 +206,10 @@ const SPECIES = [
   sp(74,  "גאודוד",     'אבן',   40, 80, 100),
   sp(92,  "גאסטלי",     'רוח',   30, 35, 30),
   sp(129, "מג'יקארפ",   'מים',   20, 10, 55),
+  sp(60,  "פוליווג",     'מים',   40, 50, 40),
+  sp(120, "סטאריו",      'מים',   30, 45, 55),
+  sp(130, "גאראדוס",     'מים',   95, 125, 79),
+  sp(131, "לאפרס",       'מים',   130, 85, 80),
   sp(133, "איאווי",     'רגיל',  55, 55, 50),
   sp(143, "סנורלאקס",   'רגיל', 160, 110, 65),
   sp(149, "דרגונייט",   'מעוף',  91, 134, 95)
@@ -210,7 +217,8 @@ const SPECIES = [
 const BY_ID = {};
 SPECIES.forEach(s => { BY_ID[s.id] = s; });
 const STARTER_IDS = [25, 1, 4];
-const WILD_IDS = [7, 16, 19, 37, 39, 43, 52, 54, 58, 63, 66, 74, 92, 129, 133, 143, 149]; // 17 species
+const GRASS_IDS = [10, 15, 19, 25, 37, 39, 43, 52, 58, 133, 143]; // דשא/חרק/רגיל/אש/חשמל בלבד
+const WATER_IDS = [7, 54, 60, 120, 129, 130, 131]; // סוגי מים — אגם בלבד
 
 // ── Overworld layout (single-screen map) ──
 const PATH_ROW = 7, PATH_COL = 5, PATH_COL2 = 2;
@@ -223,8 +231,14 @@ const isPath = (tx, ty) => ty === PATH_ROW || tx === PATH_COL || tx === PATH_COL
 const isTree = (tx, ty) => !isPath(tx, ty) && !inRect({ x: tx, y: ty }, PAD) &&
   !inRect({ x: tx, y: ty }, WATER) && !inAny({ x: tx, y: ty }, TALL) &&
   tx > 1 && ty > 1 && hash(tx * 3 + 11, ty * 5 + 7) < 0.10;
+const isWaterTile = (tx, ty) => inRect({ x: tx, y: ty }, WATER);
+const isWadeTile = (tx, ty) => { // outer ring of the lake only — shallow wading
+  if (!isWaterTile(tx, ty)) return false;
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
+    tx + dx < 0 || tx + dx >= COLS || ty + dy < 0 || ty + dy >= ROWS || !isWaterTile(tx + dx, ty + dy));
+};
 const passable = (tx, ty) => tx >= 0 && ty >= 0 && tx < COLS && ty < ROWS &&
-  !inRect({ x: tx, y: ty }, WATER) && !isTree(tx, ty);
+  (!isWaterTile(tx, ty) || isWadeTile(tx, ty)) && !isTree(tx, ty);
 
 // ── Game state ──
 let mode = 'starter'; // starter | world | battle | msg
@@ -330,7 +344,9 @@ function update(dt) {
     if (key !== lastTile) {
       lastTile = key;
       const t = { x: tx, y: ty };
-      if (inAny(t, TALL) && Math.random() < 0.3) { startBattle(); return; }
+      if (isWaterTile(tx, ty)) {
+        if (Math.random() < 0.3) { startWaterEncounter(); return; } // lake: Water-type pool only
+      } else if (inAny(t, TALL) && Math.random() < 0.3) { startBattle(GRASS_IDS); return; }
       const padNow = inRect(t, PAD);
       if (padNow && !onPad) {
         const hurt = team.some(m => m.hp < m.maxhp);
@@ -486,8 +502,10 @@ function drawWorld(t) {
 }
 
 // ── Battle ──
-function startBattle() {
-  const id = WILD_IDS[Math.floor(Math.random() * WILD_IDS.length)];
+let splashT = 0;
+function startBattle(pool, fromWater) {
+  const list = pool || GRASS_IDS;
+  const id = list[Math.floor(Math.random() * list.length)];
   const lvl = Math.max(2, active().lvl + Math.floor(rnd(-2, 2)));
   foe = makeMon(id, lvl);
   foe.dispHp = foe.maxhp;
@@ -495,7 +513,24 @@ function startBattle() {
   mode = 'battle';
   $('bActs').classList.add('on');
   setBtns(true);
-  renderBattle('פוקימון פראי ' + BY_ID[foe.id].name + ' (רמה ' + foe.lvl + ') הופיע!');
+  renderBattle((fromWater ? 'פוקימון מים קפץ מהאגם — ' : 'פוקימון פראי ') + BY_ID[foe.id].name + ' (רמה ' + foe.lvl + ') הופיע!');
+}
+function startWaterEncounter() { // blue water-splash transition, then a Water-type fight
+  splashT = performance.now();
+  mode = 'splash';
+  setTimeout(() => startBattle(WATER_IDS, true), 650);
+}
+function drawSplash(t) { // fullscreen blue splash overlay fading into the battle
+  const p = Math.min(1, (t - splashT) / 650);
+  ctx.fillStyle = 'rgba(40,110,200,' + (0.85 * (1 - p)).toFixed(3) + ')';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(200,235,255,' + (0.8 * (1 - p)).toFixed(3) + ')';
+  for (let i = 0; i < 14; i++) {
+    const a = i * 1.7, rr = 8 + (i % 5) * 6;
+    const x = (W / 2 + Math.cos(a) * (60 + p * 260) + W) % W;
+    const y = (H / 2 + Math.sin(a) * (40 + p * 180) + H) % H;
+    ctx.beginPath(); ctx.arc(x, y, rr * (1 - p * .5), 0, 7); ctx.fill();
+  }
 }
 function setBtns(on) { ['aAtk', 'aBall', 'aHeal', 'aRun', 'aSwap'].forEach(id => { $(id).disabled = !on; }); }
 function endBattle() {
@@ -823,8 +858,9 @@ function loop(ts) {
       if (m && Math.abs((m.dispHp ?? 0) - m.hp) < .6) m.dispHp = m.hp;
     }
     renderBattle(lastMsg);
-  } else if (mode === 'world') {
+  } else if (mode === 'world' || mode === 'splash') {
     drawWorld(ts);
+    if (mode === 'splash') drawSplash(ts);
   }
   requestAnimationFrame(loop);
 }
