@@ -41,6 +41,8 @@
   #bActs.on { display:flex; }
   .hint { text-align:center; font-size:12px; color:#bfe8c8; margin-top:8px; }
   #teamHud { position:fixed; top:14px; right:14px; z-index:300; padding:7px 16px; font-size:14px; }
+  #coinHud { position:fixed; top:60px; right:14px; z-index:300; background:rgba(20,40,28,.85);
+    border:1px solid #ffd34d; color:#ffd34d; padding:6px 14px; border-radius:10px; font-weight:bold; font-size:14px; }
   #teamGrid { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:640px; }
   .tslot { width:150px; background:#122418; border:2px solid #2c5a3a; border-radius:12px; padding:8px; cursor:pointer;
     text-align:center; transition:transform .12s, border-color .12s; }
@@ -62,6 +64,7 @@
 <body>
 <a class="back-btn" href="../index.html">⬅ חזרה לתפריט הראשי</a>
 <button class="btn gray" id="teamHud">🎒 פוקימון</button>
+<div id="coinHud">🪙 מטבעות: 30</div>
 <div id="gameWrap">
   <canvas id="cv" width="700" height="450"></canvas>
   <div class="screen" id="starterScr">
@@ -88,7 +91,7 @@
   <button class="btn red" id="aRun">בריחה 🏃</button>
   <button class="btn gray" id="aSwap">החלף פוקימון 🔄</button>
 </div>
-<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | אגם המים חסום | E/כפתור פוקימון — הקבוצה שלי</p>
+<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | אגם המים חסום | E/כפתור פוקימון — הקבוצה שלי | 🪙 ניצחון = +15, ריפוי = 10</p>
 <div id="dpad">
   <button data-d="up" style="grid-area:up">▲</button>
   <button data-d="left" style="grid-area:left">◀</button>
@@ -221,6 +224,7 @@ let mode = 'starter'; // starter | world | battle | msg
 let player = { x: PATH_COL2 * TILE + 3, y: (PATH_ROW - 0.3) * TILE, face: 1, walk: 0, moving: false };
 let team = [];        // {id, lvl, xp, hp, maxhp, atk, def, dispHp}
 let foe = null, busy = false;
+let coins = 30, padFx = 0;
 let lastTile = '', onPad = false;
 let particles = [], ballAnim = null, hitFlash = { side: '', t0: 0 }, shakeT = 0;
 let lastMsg = '';
@@ -235,7 +239,24 @@ function makeMon(id, lvl) {
 }
 function xpNeed(lvl) { return lvl * 35; }
 function active() { return team.find(m => m.hp > 0) || team[0]; }
-function save() { try { localStorage.setItem('pkxAdv2', JSON.stringify({ team, x: player.x, y: player.y })); } catch (e) {} }
+function save() { try { localStorage.setItem('pkxAdv2', JSON.stringify({ team, coins, x: player.x, y: player.y })); } catch (e) {} }
+function updateCoins() { $('coinHud').textContent = '🪙 מטבעות: ' + coins; }
+function chime() { // short healing chime (WebAudio, silent-fail offline)
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ac = new AC(), t0 = ac.currentTime;
+    [660, 880].forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.001, t0 + i * .12);
+      g.gain.exponentialRampToValueAtTime(.25, t0 + i * .12 + .02);
+      g.gain.exponentialRampToValueAtTime(.001, t0 + i * .12 + .3);
+      o.connect(g); g.connect(ac.destination);
+      o.start(t0 + i * .12); o.stop(t0 + i * .12 + .32);
+    });
+  } catch (e) {}
+}
 
 // ── Input ──
 const keys = {};
@@ -298,8 +319,16 @@ function update(dt) {
       if (inAny(t, TALL) && Math.random() < 0.3) { startBattle(); return; }
       const padNow = inRect(t, PAD);
       if (padNow && !onPad) {
-        team.forEach(m => { m.hp = m.maxhp; m.dispHp = m.maxhp; });
-        save();
+        const hurt = team.some(m => m.hp < m.maxhp);
+        if (hurt && coins >= 10) {
+          coins -= 10; updateCoins();
+          team.forEach(m => { m.hp = m.maxhp; m.dispHp = m.maxhp; });
+          padFx = performance.now(); chime();
+          save();
+          showMsg('מרכז ריפוי ✚', 'כל הפוקימונים רופאו במלואם! (-10 מטבעות)');
+        } else if (hurt) {
+          showMsg('מרכז ריפוי ✚', 'אין מספיק מטבעות! נדרשים 10 מטבעות לריפוי');
+        }
       }
       onPad = padNow;
     }
@@ -424,6 +453,21 @@ function drawWorld(t) {
   ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
   ctx.fillText('מרכז ריפוי', pcx, PAD.y * TILE - 6);
   ctx.shadowBlur = 0;
+  // healing sparkle burst (played when a paid heal triggers)
+  if (padFx) {
+    const el = performance.now() - padFx;
+    if (el < 900) {
+      const p = el / 900;
+      ctx.strokeStyle = 'rgba(140,230,255,' + (1 - p).toFixed(3) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(pcx, pcy, 10 + p * 46, 0, 7); ctx.stroke();
+      ctx.fillStyle = 'rgba(190,255,220,' + (1 - p).toFixed(3) + ')';
+      ctx.font = 'bold 15px Arial'; ctx.textAlign = 'center';
+      for (let i = 0; i < 5; i++) {
+        ctx.fillText('✚', pcx - 40 + i * 20, pcy - 8 - p * 42 + Math.sin(i * 2 + p * 9) * 6);
+      }
+    } else padFx = 0;
+  }
   drawTrainer(t);
 }
 
@@ -611,6 +655,9 @@ $('aAtk').addEventListener('click', async () => {
       renderBattle('שדרוג! ' + BY_ID[me.id].name + ' עלה לרמה ' + me.lvl + '! 🎉');
       await wait(950);
     }
+    coins += 15; updateCoins();
+    renderBattle('ניצחון! קיבלת 15 מטבעות 🪙');
+    await wait(700);
     save();
     endBattle();
     busy = false;
@@ -777,6 +824,8 @@ requestAnimationFrame(loop);
       const s = JSON.parse(raw);
       if (s.team && s.team.length && s.team.every(m => BY_ID[m.id])) {
         team = s.team.map(m => Object.assign({ dispHp: m.hp }, m));
+        coins = typeof s.coins === 'number' ? s.coins : 30;
+        updateCoins();
         player = { x: s.x, y: s.y, face: 1, walk: 0, moving: false };
         $('starterScr').classList.add('hidden');
         mode = 'world';
