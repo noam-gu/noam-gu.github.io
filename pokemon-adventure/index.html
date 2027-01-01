@@ -62,6 +62,7 @@
   #moveMenu { display:none; justify-content:center; flex-wrap:wrap; }
   #bActs.moves #moveMenu { display:flex; }
   #bActs.moves > button { display:none; }
+  #arenaTiers .btn { width:250px; display:block; margin:8px auto; font-size:17px; }
   #evolution-overlay { position:fixed; inset:0; z-index:900; background:#fff; opacity:0; pointer-events:none;
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
     transition:opacity 2.5s ease-out; }
@@ -116,6 +117,12 @@
     <p style="font-size:12px;color:#bfe8c8">לחיצה על פוקימון בריא מציבה אותו כפוקימון המוביל</p>
     <button class="btn gray" id="teamClose">סגור</button>
   </div>
+  <div class="screen hidden" id="arenaScr" style="z-index:70">
+    <h2>בחר רמת קושי לזירת הקרב:</h2>
+    <div id="arenaTiers"></div>
+    <p style="font-size:12px;color:#bfe8c8">קרבות זירה מזכים במטבעות ונסיון — אסור לתפוס את היריב</p>
+    <button class="btn gray" id="arenaClose">סגור</button>
+  </div>
 </div>
 <div id="bActs">
   <button class="btn" id="aAtk">התקפה ⚔</button>
@@ -125,7 +132,7 @@
   <button class="btn gray" id="aSwap">החלף פוקימון 🔄</button>
   <div id="moveMenu"></div>
 </div>
-<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | שפת האגם = פוקימוני מים | E/כפתור פוקימון — הקבוצה שלי | 🪙 ניצחון = +15, ריפוי = 10</p>
+<p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | שפת האגם = פוקימוני מים | E/כפתור פוקימון — הקבוצה שלי | 🪙 ניצחון = +15, ריפוי = 10 | זירת הקרב = אתגרים ומטבעות</p>
 <div id="dpad">
   <button data-d="up" style="grid-area:up">▲</button>
   <button data-d="left" style="grid-area:left">◀</button>
@@ -250,7 +257,8 @@ const SPECIES = [
   sp(64,  "קדברה",       'רוח',   40, 35, 30),
   sp(65,  "אלקזם",       'רוח',   55, 50, 45),
   sp(93,  "האונטר",      'רוח',   45, 40, 35),
-  sp(94,  "גנגר",        'רוח',   60, 65, 60)
+  sp(94,  "גנגר",        'רוח',   60, 65, 60),
+  sp(150, "מיוטו",       'רוח',  106, 110, 90)
 ];
 const BY_ID = {};
 SPECIES.forEach(s => { BY_ID[s.id] = s; });
@@ -265,12 +273,13 @@ const STAGE = { 1:1, 2:2, 3:3, 4:1, 5:2, 6:3, 7:1, 8:2, 9:3, 25:1, 26:2, 63:1, 6
 const PATH_ROW = 7, PATH_COL = 5, PATH_COL2 = 2;
 const PAD = { x: 2, y: 2, w: 3, h: 2 };
 const WATER = { x: 0, y: 10, w: 7, h: 5 };
-const TALL = [ { x: 12, y: 3, w: 7, h: 4 }, { x: 8, y: 9, w: 7, h: 5 }, { x: 17, y: 9, w: 6, h: 5 } ];
+const ARENA = { x: 21, y: 10, w: 3, h: 4 };
+const TALL = [ { x: 12, y: 3, w: 7, h: 4 }, { x: 8, y: 9, w: 7, h: 5 }, { x: 17, y: 9, w: 4, h: 5 } ];
 const inRect = (t, r) => t.x >= r.x && t.x < r.x + r.w && t.y >= r.y && t.y < r.y + r.h;
 const inAny = (t, rs) => rs.some(r => inRect(t, r));
 const isPath = (tx, ty) => ty === PATH_ROW || tx === PATH_COL || tx === PATH_COL2;
 const isTree = (tx, ty) => !isPath(tx, ty) && !inRect({ x: tx, y: ty }, PAD) &&
-  !inRect({ x: tx, y: ty }, WATER) && !inAny({ x: tx, y: ty }, TALL) &&
+  !inRect({ x: tx, y: ty }, WATER) && !inRect({ x: tx, y: ty }, ARENA) && !inAny({ x: tx, y: ty }, TALL) &&
   tx > 1 && ty > 1 && hash(tx * 3 + 11, ty * 5 + 7) < 0.10;
 const isWaterTile = (tx, ty) => inRect({ x: tx, y: ty }, WATER);
 const isWadeTile = (tx, ty) => { // outer ring of the lake only — shallow wading
@@ -286,8 +295,9 @@ let mode = 'starter'; // starter | world | battle | msg
 let player = { x: PATH_COL2 * TILE + 3, y: (PATH_ROW - 0.3) * TILE, face: 1, walk: 0, moving: false };
 let team = [];        // {id, lvl, xp, hp, maxhp, atk, def, dispHp}
 let foe = null, busy = false;
+let isArena = false, arenaReward = 15, arenaXp = 30, arenaOpen = false;
 let coins = 30, padFx = 0, healToastTimer = null;
-let lastTile = '', onPad = false;
+let lastTile = '', onPad = false, onArena = false;
 let particles = [], ballAnim = null, hitFlash = { side: '', t0: 0 }, shakeT = 0;
 let lastMsg = '';
 
@@ -380,6 +390,7 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if ((e.key === 'e' || e.key === 'E') && mode === 'world') toggleTeam();
   else if ((e.key === 'e' || e.key === 'E' || e.key === 'Escape') && mode === 'team') closeTeam();
+  else if (e.key === 'Escape' && mode === 'arena') closeArena();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
@@ -448,6 +459,9 @@ function update(dt) {
         }
       }
       onPad = padNow;
+      const arenaNow = inRect(t, ARENA);
+      if (arenaNow && !onArena) openArena();
+      onArena = arenaNow;
     }
   }
 }
@@ -492,6 +506,12 @@ function drawTile(tx, ty, t) {
   }
   if (isPad) { // glowing healing pad
     ctx.fillStyle = '#2f5fae'; ctx.fillRect(px, py, TILE, TILE);
+  }
+  if (inRect(t, ARENA)) { // red/gold arena floor
+    ctx.fillStyle = '#8a2222'; ctx.fillRect(px, py, TILE, TILE);
+    ctx.fillStyle = 'rgba(232,200,90,' + (0.25 + h * 0.35).toFixed(3) + ')';
+    ctx.fillRect(px + 3, py + 3, TILE - 6, 4);
+    ctx.fillRect(px + 3, py + TILE - 7, TILE - 6, 4);
   }
   if (inAny({ x: tx, y: ty }, TALL)) { // swaying tall grass
     ctx.fillStyle = '#2e6b34'; ctx.fillRect(px, py, TILE, TILE);
@@ -555,6 +575,19 @@ function drawWorld(t) {
   for (let ty = 0; ty < ROWS; ty++)
     for (let tx = 0; tx < COLS; tx++)
       if (isTree(tx, ty)) drawTree(tx * TILE, ty * TILE, t, hash(tx, ty));
+  // battle arena stadium (red/gold landmark, away from the healing center)
+  const ax = ARENA.x * TILE, ay = ARENA.y * TILE, aw = ARENA.w * TILE, ah = ARENA.h * TILE;
+  ctx.fillStyle = '#a02828'; ctx.fillRect(ax + 6, ay + 30, aw - 12, ah - 40);
+  ctx.strokeStyle = '#e8c85a'; ctx.lineWidth = 3;
+  ctx.strokeRect(ax + 6, ay + 30, aw - 12, ah - 40);
+  ctx.fillStyle = '#e8c85a'; ctx.fillRect(ax + 2, ay + 18, aw - 4, 10);
+  for (let i = 0; i < 4; i++) ctx.fillRect(ax + 10 + i * (aw - 26) / 3, ay + 34, 6, ah - 48);
+  ctx.font = 'bold 26px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#e8c85a';
+  ctx.fillText('⚔', ax + aw / 2, ay + ah / 2 + 10);
+  ctx.font = 'bold 13px Arial'; ctx.fillStyle = '#ffe9a8';
+  ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+  ctx.fillText('זירת קרב ⚔️', ax + aw / 2, ay - 6);
+  ctx.shadowBlur = 0;
   // glowing healing pad: pulsing halo + cross + label
   const pcx = (PAD.x + PAD.w / 2) * TILE, pcy = (PAD.y + PAD.h / 2) * TILE;
   const pulse = (Math.sin(t / 320) + 1) / 2;
@@ -591,6 +624,7 @@ function drawWorld(t) {
 // ── Battle ──
 let splashT = 0;
 function startBattle(pool, fromWater) {
+  isArena = false; arenaReward = 15; arenaXp = 30;
   const list = pool || GRASS_IDS;
   const id = list[Math.floor(Math.random() * list.length)];
   const lvl = Math.max(2, active().lvl + Math.floor(rnd(-2, 2)));
@@ -602,6 +636,44 @@ function startBattle(pool, fromWater) {
   closeMoveMenu();
   setBtns(true);
   renderBattle((fromWater ? 'פוקימון מים קפץ מהאגם — ' : 'פוקימון פראי ') + BY_ID[foe.id].name + ' (רמה ' + foe.lvl + ') הופיע!');
+}
+const ARENA_TIERS = [
+  { label: 'רמה 10 - 20', min: 10, max: 20, pool: [2, 5, 8, 26, 64, 93], coins: 50, xp: 60, fac: 1.1 },
+  { label: 'רמה 20 - 30', min: 20, max: 30, pool: [3, 6, 9, 65, 94], coins: 120, xp: 90, fac: 1.2 },
+  { label: 'רמה 30 - 40', min: 30, max: 40, pool: [143, 149, 150], coins: 250, xp: 140, fac: 1.35 }
+];
+function openArena() { // tier selection modal shown on the arena pad
+  if (arenaOpen || mode !== 'world') return;
+  arenaOpen = true; mode = 'arena';
+  const box = $('arenaTiers'); box.innerHTML = '';
+  ARENA_TIERS.forEach(tier => {
+    const b = document.createElement('button');
+    b.className = 'btn'; b.textContent = tier.label;
+    b.addEventListener('click', () => { closeArena(); startArenaBattle(tier); });
+    box.appendChild(b);
+  });
+  $('arenaScr').classList.remove('hidden');
+}
+function closeArena() {
+  $('arenaScr').classList.add('hidden');
+  arenaOpen = false;
+  mode = 'world';
+}
+$('arenaClose').addEventListener('click', closeArena);
+function startArenaBattle(tier) { // scaled arena duel — no catching, big rewards
+  const id = tier.pool[Math.floor(Math.random() * tier.pool.length)];
+  const lvl = tier.min + Math.floor(Math.random() * (tier.max - tier.min + 1));
+  foe = makeMon(id, lvl);
+  foe.maxhp = Math.round(foe.maxhp * tier.fac); // HP/attack scale with the chosen tier
+  foe.hp = foe.maxhp; foe.dispHp = foe.maxhp;
+  foe.atk = Math.round(foe.atk * tier.fac);
+  isArena = true; arenaReward = tier.coins; arenaXp = tier.xp;
+  particles = []; ballAnim = null; hitFlash = { side: '', t0: 0 };
+  mode = 'battle';
+  $('bActs').classList.add('on');
+  closeMoveMenu();
+  setBtns(true);
+  renderBattle('זירת קרב! ' + BY_ID[id].name + ' (רמה ' + lvl + ') מוכן לדו-קרב!');
 }
 function startWaterEncounter() { // blue water-splash transition, then a Water-type fight
   splashT = performance.now();
@@ -624,6 +696,7 @@ function setBtns(on) { ['aAtk', 'aBall', 'aHeal', 'aRun', 'aSwap'].forEach(id =>
 function endBattle() {
   $('bActs').classList.remove('on');
   closeMoveMenu();
+  isArena = false;
   if (team.every(m => m.hp <= 0)) {
     team.forEach(m => { m.hp = m.maxhp; m.dispHp = m.maxhp; });
     player = { x: PATH_COL2 * TILE + 3, y: (PAD.y + PAD.h + 0.4) * TILE, face: 1, walk: 0, moving: false };
@@ -823,7 +896,7 @@ async function doMove(mv) {
     (r.mult > 1 ? ' — יעילות גבוהה!' : r.mult === 0 ? ' — אין אפקט…' : r.mult < 1 ? ' — לא יעיל.' : '.'));
   await wait(600);
   if (foe.hp <= 0) {
-    const gain = foe.lvl * 30;
+    const gain = isArena ? Math.round(foe.lvl * arenaXp) : foe.lvl * 30;
     me.xp += gain;
     renderBattle(BY_ID[foe.id].name + ' התעלף! קיבלת ' + gain + ' נסיון.');
     await wait(950);
@@ -839,8 +912,8 @@ async function doMove(mv) {
       renderBattle(BY_ID[me.id].name + ' מוכן להתפתח! פתח ב"הפוקימונים שלי" ✨');
       await wait(950);
     }
-    coins += 15; updateCoins();
-    renderBattle('ניצחון! קיבלת 15 מטבעות 🪙');
+    coins += isArena ? arenaReward : 15; updateCoins();
+    renderBattle((isArena ? 'ניצחון בזירת הקרב! קיבלת ' + arenaReward : 'ניצחון! קיבלת 15') + ' מטבעות 🪙');
     await wait(700);
     save();
     endBattle();
@@ -852,6 +925,13 @@ async function doMove(mv) {
 }
 $('aBall').addEventListener('click', async () => {
   if (busy || mode !== 'battle') return;
+  if (isArena) { // arena opponents are a pure battle challenge
+    busy = true; setBtns(false);
+    renderBattle('אסור לתפוס יריב מזירת הקרב — זהו אתגר קרב בלבד!');
+    await wait(900);
+    setBtns(true); busy = false;
+    return;
+  }
   busy = true; setBtns(false);
   ballAnim = { phase: 'fly', t0: performance.now(), x: 210, y: 320, result: 'burst' };
   renderBattle('זרקת כדור פוקימון!');
