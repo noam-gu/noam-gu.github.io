@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>עולם הפוקימון ⚡</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0e1a12; color:#eef8ee; font-family:'Segoe UI',Arial,sans-serif; min-height:100vh;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; }
+  .back-btn { position:fixed; top:14px; left:14px; z-index:300; background:rgba(255,255,255,.1); color:#eef8ee;
+    text-decoration:none; padding:7px 14px; border-radius:8px; border:1px solid rgba(255,255,255,.22); font-size:13px; }
+  .back-btn:hover { background:rgba(255,255,255,.2); }
+  #gameWrap { position:relative; width:800px; max-width:96vw; }
+  canvas { display:block; width:100%; border:2px solid #2c5a3a; border-radius:10px; background:#123; box-shadow:0 0 30px rgba(70,200,120,.25); }
+  .screen { position:absolute; inset:0; z-index:50; background:rgba(6,14,10,.92); border-radius:10px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:14px; }
+  .screen.hidden { display:none; }
+  .screen h2 { text-shadow:0 0 14px #57e389; }
+  .starters { display:flex; gap:18px; }
+  .card { background:#14261c; border:2px solid #2c5a3a; border-radius:12px; padding:12px; cursor:pointer; transition:transform .15s, border-color .15s; }
+  .card:hover { transform:scale(1.05); border-color:#57e389; }
+  .card img { width:130px; height:130px; image-rendering:auto; }
+  .card div { font-weight:bold; margin-top:6px; }
+  .btn { background:linear-gradient(180deg,#2fb85c,#187a38); color:#fff; border:none; padding:9px 22px; font-size:16px;
+    border-radius:9px; cursor:pointer; font-family:inherit; margin:2px; }
+  .btn:hover { transform:scale(1.04); }
+  .btn.gray { background:linear-gradient(180deg,#5a6a7a,#2a3a4a); }
+  .btn.red { background:linear-gradient(180deg,#e05050,#902020); }
+  .teambar { display:flex; gap:6px; margin-top:4px; }
+  .teambar .slot { width:52px; height:52px; background:#0c1a12; border:1px solid #2c5a3a; border-radius:8px; cursor:pointer; position:relative; overflow:hidden; }
+  .teambar .slot img { width:100%; height:100%; }
+  .teambar .slot.active { border-color:#ffd34d; box-shadow:0 0 8px #ffd34d; }
+  .teambar .slot small { position:absolute; bottom:0; left:0; right:0; font-size:9px; background:rgba(0,0,0,.6); }
+  .battle { position:absolute; inset:0; z-index:80; border-radius:10px;
+    background:linear-gradient(180deg,#7ab8e8 0%,#cfe8c8 100%); display:flex; flex-direction:column; }
+  .battle.hidden { display:none; }
+  .b-top { flex:1; display:flex; justify-content:space-between; padding:16px; }
+  .b-foe, .b-mine { width:46%; text-align:center; }
+  .b-foe img { height:150px; }
+  .b-mine img { height:150px; transform:scaleX(-1); }
+  .bar-wrap { background:#222; border:1px solid #555; border-radius:8px; height:16px; overflow:hidden; margin:4px auto; width:90%; }
+  .bar { height:100%; background:linear-gradient(90deg,#39d353,#8ef58e); transition:width .4s; }
+  .bar.xp { background:linear-gradient(90deg,#3aa0e8,#9ad8ff); }
+  .bar.low { background:linear-gradient(90deg,#e8b13a,#f5d97e); }
+  .bar.crit { background:linear-gradient(90deg,#e05050,#f59a9a); }
+  .b-msg { min-height:34px; padding:8px 16px; font-size:17px; font-weight:bold; background:rgba(0,0,0,.25); }
+  .b-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; padding:8px; }
+  .fx { position:absolute; width:90px; height:90px; border-radius:50%; pointer-events:none; z-index:90;
+    animation:fxhit .5s ease-out forwards; }
+  @keyframes fxhit { 0%{transform:scale(.2);opacity:.95;} 100%{transform:scale(2.4);opacity:0;} }
+  .hint { position:absolute; bottom:6px; left:8px; z-index:40; font-size:12px; color:#bfe8c8; background:rgba(0,0,0,.45);
+    padding:4px 8px; border-radius:6px; }
+  .zoneTag { position:absolute; top:6px; right:8px; z-index:40; font-size:14px; color:#fff; text-shadow:0 0 8px #000;
+    background:rgba(0,0,0,.4); padding:3px 10px; border-radius:8px; }
+</style>
+</head>
+<body>
+<a class="back-btn" href="../index.html">⬅ חזרה לתפריט הראשי</a>
+<div id="gameWrap">
+  <canvas id="cv" width="800" height="600"></canvas>
+  <div class="zoneTag" id="zoneTag"></div>
+  <button class="btn" id="teamBtn" style="position:absolute; top:6px; left:8px; z-index:45; padding:5px 12px; font-size:13px;">🎒 הפוקימונים שלי</button>
+  <div class="hint">חצים/WASD — תנועה | E — אינטראקציה | T — קבוצה | דרוך על דשא כדי לפגוש פוקימונים</div>
+
+  <div class="screen" id="starterScr">
+    <h2>⚡ בחר את הפוקימון הפותח שלך!</h2>
+    <div class="starters" id="starters"></div>
+    <p id="starterHint">טוען תמונות מה-PokéAPI...</p>
+  </div>
+
+  <div class="screen hidden" id="msgScr">
+    <h2 id="msgTitle"></h2>
+    <p id="msgBody"></p>
+    <button class="btn" id="msgBtn">המשך</button>
+  </div>
+
+  <div class="battle hidden" id="battleScr">
+    <div class="b-top">
+      <div class="b-foe">
+        <img id="foeImg" alt="">
+        <div id="foeName"></div>
+        <div class="bar-wrap"><div class="bar" id="foeHp"></div></div>
+      </div>
+      <div class="b-mine">
+        <img id="mineImg" alt="">
+        <div id="mineName"></div>
+        <div class="bar-wrap"><div class="bar" id="mineHp"></div></div>
+        <div class="bar-wrap"><div class="bar xp" id="mineXp"></div></div>
+      </div>
+    </div>
+    <div class="b-msg" id="bMsg">מתחיל קרב!</div>
+    <div class="b-actions" id="bActs"></div>
+  </div>
+
+  <div class="screen hidden" id="teamScr" style="background:rgba(6,14,10,.95)">
+    <h2>🎒 הפוקימונים שלי</h2>
+    <div class="teambar" id="teamGrid" style="flex-wrap:wrap"></div>
+    <button class="btn gray" id="teamClose">סגור</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const TILE = 32, MAP = 60;
+const $ = id => document.getElementById(id);
+
+// ───────── PokéAPI helpers (cached) ─────────
+const API = 'https://pokeapi.co/api/v2/pokemon/';
+const cache = {};
+async function poke(id) {
+  if (cache[id]) return cache[id];
+  const raw = localStorage.getItem('pkm_' + id);
+  if (raw) { cache[id] = JSON.parse(raw); return cache[id]; }
+  try {
+    const r = await fetch(API + id);
+    const j = await r.json();
+    const d = {
+      id: j.id, name: j.name,
+      types: j.types.map(t => t.type.name),
+      base: {
+        hp: j.stats[0].base_stat, atk: j.stats[1].base_stat, def: j.stats[2].base_stat, spd: j.stats[5].base_stat
+      },
+      front: j.sprites.front_default,
+      back: j.sprites.back_default,
+      art: (j.sprites.other && j.sprites.other['official-artwork'] || {}).front_default
+    };
+    cache[id] = d;
+    try { localStorage.setItem('pkm_' + id, JSON.stringify(d)); } catch (e) {}
+    return d;
+  } catch (e) { return null; }
+}
+
+// ───────── Map zones ─────────
+// forest | beach | water | volcano | town
+function zoneAt(tx, ty) {
+  if (tx >= 24 && tx < 36 && ty >= 24 && ty < 36) return 'town';
+  if (tx < 7) return 'water';
+  if (tx < 13) return 'beach';
+  if (ty < 12) return 'volcano';
+  return 'forest';
+}
+const ZONE_HEB = { forest: '🌲 יער ירוק', beach: '🏖️ חוף וים', water: '🌊 ים', volcano: '🌋 הר געשי', town: '🏘️ עיירה' };
+const POOLS = {
+  forest: [10, 11, 12, 13, 14, 15, 46, 47, 48, 102, 114, 123, 127],
+  beach:  [7, 8, 9, 54, 55, 60, 61, 72, 73, 90, 98, 116, 117, 118, 119, 129, 131],
+  volcano:[4, 37, 58, 59, 66, 74, 75, 77, 78, 95, 104, 105, 111, 112, 136, 138, 139],
+  water: [], town: []
+};
+function hash(tx, ty) { let h = (tx * 374761393 + ty * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967296; }
+function isEncounterTile(tx, ty) {
+  const z = zoneAt(tx, ty);
+  if (z === 'town' || z === 'water') return false;
+  return hash(tx + 5, ty + 9) < 0.34;
+}
+function passable(tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= MAP || ty >= MAP) return false;
+  const z = zoneAt(tx, ty);
+  if (z === 'water') return false;
+  // town buildings
+  if (z === 'town') {
+    if (tx >= 26 && tx <= 28 && ty >= 26 && ty <= 28) return false;      // healing center block
+    if (tx >= 31 && tx <= 34 && ty >= 26 && ty <= 29) return false;      // gym block
+  }
+  // scattered obstacles
+  if (z === 'forest' && hash(tx, ty) < 0.10) return false;  // trees
+  if (z === 'volcano' && hash(tx + 3, ty + 7) < 0.10) return false; // rocks/lava
+  return true;
+}
+
+// ───────── Game state ─────────
+let mode = 'starter'; // starter | world | battle | msg | team
+let player = { x: 30.5 * TILE, y: 36.5 * TILE, spd: 3 };
+let team = [];   // {id, name, types, lvl, xp, hp, maxhp, atk, def, spd, front, back}
+let bossBeaten = false;
+
+function statCalc(b, lvl) {
+  return {
+    maxhp: Math.floor(b.hp * 2 * lvl / 100) + lvl + 10,
+    atk: Math.floor(b.atk * lvl / 100) + 5,
+    def: Math.floor(b.def * lvl / 100) + 5,
+    spd: Math.floor(b.spd * lvl / 100) + 5
+  };
+}
+function makeMon(data, lvl) {
+  const s = statCalc(data.base, lvl);
+  return { id: data.id, name: data.name, types: data.types, lvl, xp: 0, hp: s.maxhp, ...s, front: data.front, back: data.back };
+}
+function xpNeed(lvl) { return lvl * 40; }
+function save() { try { localStorage.setItem('pkmTeam', JSON.stringify({ team, x: player.x, y: player.y, bossBeaten })); } catch (e) {} }
+
+// ───────── Type helpers ─────────
+const TYPE_HEB = { normal:'רגיל', fire:'אש', water:'מים', grass:'דשא', electric:'חשמל', bug:'חרק', rock:'סל', ground:'אדמה', poison:'רעל', flying:'מעוף', psychic:'מחשבה', fighting:'לחימה', ice:'קרח', dragon:'דרקון', ghost:'רוח', steel:'פלדה', dark:'אופל', fairy:'פיות' };
+const TYPE_COL = { normal:'#c8c8b0', fire:'#ff7430', water:'#4aa3ff', grass:'#57c850', electric:'#ffd34d', bug:'#a8b820', rock:'#b8a048', ground:'#d8b060', poison:'#a050c0', flying:'#98a8f0', psychic:'#ff5aa0', ice:'#78d8f0', dragon:'#7a50e0', ghost:'#8070c0', steel:'#a8a8c0', dark:'#705848', fairy:'#f0b0e0', fighting:'#c03028' };
+const CHART = {
+  fire: { grass: 2, bug: 2, water: .5, rock: .5, fire: .5, dragon: .5 },
+  water: { fire: 2, rock: 2, ground: 2, water: .5, grass: .5, dragon: .5 },
+  grass: { water: 2, rock: 2, ground: 2, fire: .5, grass: .5, bug: .5, poison: .5, flying: .5, dragon: .5 },
+  electric: { water: 2, flying: 2, grass: .5, electric: .5, ground: 0, dragon: .5 },
+  bug: { grass: 2, psychic: 2, fire: .5, fighting: .5, flying: .5, poison: .5, ghost: .5, steel: .5, fairy: .5 },
+  rock: { fire: 2, flying: 2, bug: 2, ice: 2, fighting: .5, ground: .5, steel: .5 },
+  normal: { rock: .5, steel: .5, ghost: 0 },
+  ground: { fire: 2, rock: 2, electric: 2, poison: 2, grass: .5, bug: .5, flying: 0 },
+  flying: { grass: 2, bug: 2, fighting: 2, electric: .5, rock: .5, steel: .5 },
+  poison: { grass: 2, fairy: 2, poison: .5, ground: .5, rock: .5, steel: 0 },
+  psychic: { fighting: 2, poison: 2, psychic: .5, dark: 0, steel: .5 },
+  ice: { grass: 2, ground: 2, flying: 2, dragon: 2, water: .5, ice: .5, fire: .5, steel: .5 },
+  dragon: { dragon: 2, steel: .5, fairy: 0 },
+  ghost: { ghost: 2, psychic: 2, normal: 0, dark: .5 },
+  fighting: { normal: 2, rock: 2, ice: 2, steel: 2, poison: .5, flying: .5, psychic: .5, bug: .5, fairy: .5 },
+  steel: { ice: 2, rock: 2, fairy: 2, steel: .5, fire: .5, water: .5, electric: .5 },
+  dark: { psychic: 2, ghost: 2, fighting: .5, dark: .5, fairy: .5 },
+  fairy: { dragon: 2, fighting: 2, dark: 2, fire: .5, poison: .5, steel: .5 }
+};
+function eff(moveType, defTypes) {
+  let m = 1;
+  for (const t of defTypes) m *= (CHART[moveType] && CHART[moveType][t] !== undefined) ? CHART[moveType][t] : 1;
+  return m;
+}
+function movesOf(mon) {
+  const t1 = mon.types[0] || 'normal';
+  const t2 = mon.types[1];
+  return [
+    { name: 'התקפה', type: 'normal', power: 40 },
+    { name: 'מהלומת ' + (TYPE_HEB[t1] || t1), type: t1, power: 55 },
+    ...(t2 && t2 !== t1 ? [{ name: 'מהלומת ' + (TYPE_HEB[t2] || t2), type: t2, power: 50 }] : [])
+  ].slice(0, 2);
+}
+
+// ───────── Input ─────────
+const keys = {};
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+  keys[e.code] = true;
+  if (mode === 'world' && (e.key === 'e' || e.key === 'E')) interact();
+  if (mode === 'world' && (e.key === 't' || e.key === 'T')) openTeam();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ───────── Starter screen ─────────
+const STARTERS = [25, 1, 4];
+async function initStarters() {
+  const wrap = $('starters');
+  for (const id of STARTERS) {
+    const data = await poke(id);
+    if (!data) continue;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<img src="${data.art || data.front}" alt=""><div>#${data.id} ${data.name}</div>`;
+    card.addEventListener('click', async () => {
+      const mon = makeMon(data, 5);
+      team = [mon];
+      save();
+      $('starterScr').classList.add('hidden');
+      mode = 'world';
+    });
+    wrap.appendChild(card);
+  }
+  $('starterHint').textContent = 'לחץ על קלף כדי להתחיל את ההרפתקה!';
+}
+
+// ───────── World update/draw ─────────
+let lastTime = 0, stepCount = 0;
+function update(dt) {
+  if (mode !== 'world') return;
+  const step = dt / 16.67;
+  let dx = 0, dy = 0;
+  if (keys['ArrowLeft'] || keys['KeyA']) dx -= 1;
+  if (keys['ArrowRight'] || keys['KeyD']) dx += 1;
+  if (keys['ArrowUp'] || keys['KeyW']) dy -= 1;
+  if (keys['ArrowDown'] || keys['KeyS']) dy += 1;
+  if (dx || dy) {
+    const len = Math.hypot(dx, dy);
+    const nx = player.x + dx / len * player.spd * step;
+    const ny = player.y + dy / len * player.spd * step;
+    const cx = nx + 16, cy = ny + 16; // player center
+    const tx = Math.floor(cx / TILE), ty = Math.floor(cy / TILE);
+    if (passable(tx, ty)) {
+      const oldTx = Math.floor((player.x + 16) / TILE), oldTy = Math.floor((player.y + 16) / TILE);
+      player.x = nx; player.y = ny;
+      if (tx !== oldTx || ty !== oldTy) onEnterTile(tx, ty);
+    }
+  }
+}
+function onEnterTile(tx, ty) {
+  const z = zoneAt(tx, ty);
+  $('zoneTag').textContent = ZONE_HEB[z] || '';
+  if (isEncounterTile(tx, ty) && Math.random() < 0.30) {
+    const pool = POOLS[z];
+    if (pool.length) startEncounter(pool[Math.floor(Math.random() * pool.length)]);
+  }
+}
+
+function drawTile(tx, ty, px, py, t) {
+  const z = zoneAt(tx, ty);
+  let base;
+  if (z === 'town') base = '#b8b09a';
+  else if (z === 'beach') base = '#e8d8a0';
+  else if (z === 'water') base = '#2a5aa0';
+  else if (z === 'volcano') base = '#5a3a32';
+  else base = '#3a7a4a';
+  ctx.fillStyle = base;
+  ctx.fillRect(px, py, TILE, TILE);
+  const h = hash(tx, ty);
+  if (z === 'water') {
+    const wob = Math.sin(t / 400 + tx + ty) * 0.5 + 0.5;
+    ctx.fillStyle = `rgba(120,190,255,${0.15 + wob * 0.15})`;
+    ctx.fillRect(px, py + 8 + wob * 6, TILE, 4);
+  } else if (z === 'forest') {
+    if (h < 0.10) { // tree
+      ctx.fillStyle = '#2a4a2a'; ctx.fillRect(px + 12, py + 6, 8, 22);
+      ctx.fillStyle = '#1e6a2e'; ctx.beginPath(); ctx.arc(px + 16, py + 8, 12, 0, Math.PI * 2); ctx.fill();
+    } else if (isEncounterTile(tx, ty)) {
+      ctx.strokeStyle = '#1c4a24'; ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo(px + 6 + i * 7, py + 26); ctx.lineTo(px + 9 + i * 7, py + 8); ctx.stroke();
+      }
+    }
+  } else if (z === 'volcano') {
+    if (h < 0.10) { // rock/lava pool
+      ctx.fillStyle = '#3a2a26'; ctx.beginPath(); ctx.arc(px + 16, py + 16, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff7430'; ctx.beginPath(); ctx.arc(px + 16, py + 16, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (isEncounterTile(tx, ty)) {
+      ctx.fillStyle = '#4a2a22';
+      for (let i = 0; i < 3; i++) ctx.fillRect(px + 4 + i * 9, py + 8 + (i % 2) * 10, 6, 5);
+    }
+  } else if (z === 'beach') {
+    if (isEncounterTile(tx, ty)) {
+      ctx.fillStyle = 'rgba(90,150,220,.5)';
+      ctx.beginPath(); ctx.arc(px + 16, py + 16, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.stroke();
+    }
+    if (h < 0.2) { ctx.fillStyle = '#d8c890'; ctx.fillRect(px + 8, py + 12, 4, 3); }
+  }
+  // town decorations
+  if (z === 'town') {
+    if (tx >= 26 && tx <= 28 && ty >= 26 && ty <= 28) { // healing center block
+      ctx.fillStyle = '#e86a6a'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#fff'; ctx.font = '16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (tx === 27 && ty === 27) ctx.fillText('✚', px + 16, py + 16);
+    }
+    if (tx >= 31 && tx <= 34 && ty >= 26 && ty <= 29) { // gym block
+      ctx.fillStyle = '#7a5ac0'; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#fff'; ctx.font = '14px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (tx === 32 && ty === 27) ctx.fillText('⚔', px + 16, py + 16);
+    }
+  }
+}
+
+function draw(t) {
+  ctx.fillStyle = '#0a1a2a';
+  ctx.fillRect(0, 0, W, H);
+  if (mode === 'starter' || mode === 'msg') return;
+  const camX = Math.max(0, Math.min(MAP * TILE - W, player.x - W / 2));
+  const camY = Math.max(0, Math.min(MAP * TILE - H, player.y - H / 2));
+  const tx0 = Math.floor(camX / TILE), ty0 = Math.floor(camY / TILE);
+  for (let ty = ty0; ty <= ty0 + H / TILE; ty++) {
+    for (let tx = tx0; tx <= tx0 + W / TILE; tx++) {
+      if (tx < 0 || ty < 0 || tx >= MAP || ty >= MAP) continue;
+      drawTile(tx, ty, tx * TILE - camX, ty * TILE - camY, t);
+    }
+  }
+  // player (trainer vector)
+  const px = player.x - camX, py = player.y - camY;
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(px + 16, py + 30, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e04040'; // cap
+  ctx.beginPath(); ctx.arc(px + 16, py + 10, 9, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#f8d0a0'; // face
+  ctx.fillRect(px + 9, py + 10, 14, 9);
+  ctx.fillStyle = '#3050c0'; // body
+  ctx.fillRect(px + 8, py + 19, 16, 12);
+  ctx.fillStyle = '#222'; ctx.fillRect(px + 8, py + 31, 5, 4); ctx.fillRect(px + 19, py + 31, 5, 4);
+}
+
+// ───────── Interactions ─────────
+function interact() {
+  const tx = Math.floor((player.x + 16) / TILE), ty = Math.floor((player.y + 16) / TILE);
+  // heal pad adjacent/standing
+  if (Math.abs(tx - 27) <= 1 && Math.abs(ty - 29) <= 1) {
+    for (const m of team) m.hp = m.maxhp;
+    save();
+    showMsg('מרכז ריפוי ✚', 'כל הפוקימונים שלך התרפאו במלואם!');
+    return;
+  }
+  if (Math.abs(tx - 32) <= 1 && Math.abs(ty - 30) <= 1) {
+    if (bossBeaten) { showMsg('המכון 🏆', 'כבר ניצחת את מנהיג המכון! חזור לחקור את העולם.'); return; }
+    startBoss();
+    return;
+  }
+}
+function showMsg(title, body) {
+  mode = 'msg';
+  $('msgTitle').textContent = title;
+  $('msgBody').textContent = body;
+  $('msgScr').classList.remove('hidden');
+}
+$('msgBtn').addEventListener('click', () => {
+  $('msgScr').classList.add('hidden');
+  mode = team.every(m => m.hp <= 0) ? 'starter' : 'world';
+  if (mode === 'starter') $('starterScr').classList.remove('hidden');
+});
+
+// ───────── Team screen ─────────
+function openTeam() { if (mode !== 'world') return; mode = 'team'; renderTeam(); $('teamScr').classList.remove('hidden'); }
+$('teamClose').addEventListener('click', () => { $('teamScr').classList.add('hidden'); mode = 'world'; });
+$('teamBtn').addEventListener('click', openTeam);
+function renderTeam() {
+  const grid = $('teamGrid');
+  grid.innerHTML = '';
+  team.forEach((m, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'slot' + (m.hp > 0 && i === activeIdx() ? ' active' : '');
+    slot.title = `${m.name} רמה ${m.lvl}`;
+    slot.innerHTML = `<img src="${m.front}" alt=""><small>${m.lvl} | ${m.hp}/${m.maxhp}</small>`;
+    slot.addEventListener('click', () => {
+      if (m.hp <= 0) return;
+      const idx = team.indexOf(m);
+      team.splice(idx, 1); team.unshift(m); // set as active (first slot)
+      save();
+      renderTeam();
+    });
+    grid.appendChild(slot);
+  });
+}
+function activeIdx() { return 0; }
+function active() {
+  const alive = team.filter(m => m.hp > 0);
+  return alive[0] || team[0];
+}
+
+// ───────── Battle ─────────
+let foe = null, busy = false, isBoss = false;
+async function startEncounter(id) {
+  const data = await poke(id);
+  if (!data) return;
+  const lvl = 3 + Math.floor(Math.random() * 5) + Math.floor(team[0].lvl / 3);
+  foe = makeMon(data, lvl);
+  isBoss = false;
+  beginBattle(`פוקימון פראי ${foe.name} (רמה ${foe.lvl}) הופיע!`);
+}
+async function startBoss() {
+  const data = await poke(149); // Dragonite gym leader
+  if (!data) return;
+  foe = makeMon(data, 18);
+  foe.maxhp += 60; foe.hp = foe.maxhp; foe.atk += 12;
+  isBoss = true;
+  beginBattle('מנהיג המכון שלח את דראגונייט! 💪');
+}
+function beginBattle(msg) {
+  mode = 'battle';
+  $('battleScr').classList.remove('hidden');
+  $('foeImg').src = foe.front;
+  $('mineImg').src = active().back || active().front;
+  $('foeName').textContent = `${foe.name} | רמה ${foe.lvl}`;
+  $('mineName').textContent = `${active().name} | רמה ${active().lvl}`;
+  setBars();
+  bmsg(msg);
+  renderActions();
+}
+function setBars() {
+  const m = active();
+  const fp = Math.max(0, foe.hp / foe.maxhp * 100);
+  const mp = Math.max(0, m.hp / m.maxhp * 100);
+  const xp = Math.min(100, m.xp / xpNeed(m.lvl) * 100);
+  $('foeHp').style.width = fp + '%';
+  $('mineHp').style.width = mp + '%';
+  $('mineHp').className = 'bar' + (mp < 25 ? ' crit' : mp < 55 ? ' low' : '');
+  $('mineXp').style.width = xp + '%';
+}
+function bmsg(t) { $('bMsg').textContent = t; }
+function fx(side, color) {
+  const el = document.createElement('div');
+  el.className = 'fx';
+  el.style.background = `radial-gradient(circle, ${color} 0%, transparent 75%)`;
+  const wrap = $('battleScr');
+  el.style.left = side === 'foe' ? '8%' : '52%';
+  el.style.top = side === 'foe' ? '6%' : '30%';
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 550);
+}
+function renderActions() {
+  const acts = $('bActs');
+  acts.innerHTML = '';
+  const m = active();
+  const moves = movesOf(m);
+  moves.forEach(mv => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = `${mv.name} (${TYPE_HEB[mv.type] || mv.type})`;
+    b.addEventListener('click', () => playerTurn(mv));
+    acts.appendChild(b);
+  });
+  const pb = document.createElement('button');
+  pb.className = 'btn gray';
+  pb.textContent = isBoss ? 'כדור 🏐 (לא ניתן לתפיסה)' : 'זרוק כדור 🏐';
+  pb.addEventListener('click', () => playerTurn('ball'));
+  acts.appendChild(pb);
+  const pt = document.createElement('button');
+  pt.className = 'btn gray';
+  pt.textContent = 'שיקוי 🧪';
+  pt.addEventListener('click', () => playerTurn('potion'));
+  acts.appendChild(pt);
+  const run = document.createElement('button');
+  run.className = 'btn red';
+  run.textContent = 'בריחה 🏃';
+  run.addEventListener('click', () => playerTurn('run'));
+  acts.appendChild(run);
+  const others = team.filter(x => x.hp > 0 && x !== m);
+  if (others.length) {
+    const sw = document.createElement('button');
+    sw.className = 'btn gray';
+    sw.textContent = 'החלף 🔄';
+    sw.addEventListener('click', renderSwitchOptions);
+    acts.appendChild(sw);
+  }
+}
+function renderSwitchOptions() {
+  const acts = $('bActs');
+  acts.innerHTML = '';
+  const back = document.createElement('button');
+  back.className = 'btn gray';
+  back.textContent = '⬅ חזור';
+  back.addEventListener('click', () => { renderActions(); bmsg('בחר פעולה.'); });
+  acts.appendChild(back);
+  team.filter(x => x.hp > 0 && x !== active()).forEach(mon => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = `${mon.name} | רמה ${mon.lvl} | HP ${mon.hp}/${mon.maxhp}`;
+    b.addEventListener('click', async () => {
+      if (busy || mode !== 'battle') return;
+      busy = true;
+      try {
+        team.splice(team.indexOf(mon), 1); team.unshift(mon); save();
+        $('mineImg').src = mon.back || mon.front;
+        $('mineName').textContent = `${mon.name} | רמה ${mon.lvl}`;
+        setBars(); renderActions();
+        bmsg(`${mon.name}, עכשיו אתה בקרב!`);
+        await wait(800);
+        await foeTurn();
+      } finally { busy = false; }
+    });
+    acts.appendChild(b);
+  });
+}
+async function playerTurn(action) {
+  if (busy || mode !== 'battle') return;
+  busy = true;
+  const m = active();
+  try {
+    if (action === 'ball') {
+      if (isBoss) { bmsg('אי אפשר לתפוס את הפוקימון של מנהיג המכון!'); await wait(900); }
+      else {
+        bmsg('זרקת כדור פוקי...');
+        await wait(700);
+        const chance = 0.15 + (1 - foe.hp / foe.maxhp) * 0.65;
+        if (Math.random() < chance && team.length < 6) {
+          team.push(foe);
+          save();
+          fx('foe', '#ffd34d');
+          bmsg(`תפסת את ${foe.name}! 🎉 נוסף ל"הפוקימונים שלי"`);
+          await wait(1100);
+          endBattle();
+          busy = false; return;
+        } else if (Math.random() < chance) {
+          bmsg('הכדור התפוצץ... אבל הפוקימון נחלש מספיק — ברח!');
+          await wait(900);
+          endBattle(); busy = false; return;
+        }
+        bmsg(`${foe.name} ברח מהכדור!`);
+        await wait(900);
+      }
+    } else if (action === 'potion') {
+      if (m.hp >= m.maxhp) { bmsg('ה-HP כבר מלא!'); await wait(700); }
+      else {
+        m.hp = Math.min(m.maxhp, m.hp + 60);
+        setBars();
+        fx('mine', '#57e389');
+        bmsg(`${m.name} התרפא ב-60 HP!`);
+        await wait(900);
+      }
+    } else if (action === 'run') {
+      if (Math.random() < (isBoss ? 0 : 0.75)) {
+        bmsg('ברחת בהצלחה!');
+        await wait(800);
+        endBattle(); busy = false; return;
+      }
+      bmsg(isBoss ? 'אין בריחה מקרב מכון!' : 'הבריחה נכשלה!');
+      await wait(800);
+    } else {
+      const dmg = calcDamage(m, foe, action);
+      fx('foe', TYPE_COL[action.type] || '#fff');
+      foe.hp -= dmg;
+      setBars();
+      const e = eff(action.type, foe.types);
+      bmsg(`${m.name} תקף עם ${action.name} וגרם ${dmg} נזק!` + (e > 1 ? ' (יעילות גבוהה!)' : e < 1 && e > 0 ? ' (לא יעיל...)' : e === 0 ? ' (לא פגע!)' : ''));
+      await wait(950);
+      if (foe.hp <= 0) { await foeFainted(); busy = false; return; }
+    }
+    await foeTurn();
+  } finally { busy = false; }
+}
+function calcDamage(a, d, mv) {
+  const e = eff(mv.type, d.types);
+  const base = ((2 * a.lvl / 5 + 2) * mv.power * (a.atk / Math.max(1, d.def))) / 50 + 2;
+  return Math.max(1, Math.floor(base * e * (0.85 + Math.random() * 0.15)));
+}
+async function foeTurn() {
+  if (foe.hp <= 0 || mode !== 'battle') return;
+  const m = active();
+  const mv = movesOf(foe)[Math.floor(Math.random() * 2)];
+  const dmg = calcDamage(foe, m, mv);
+  fx('mine', TYPE_COL[mv.type] || '#fff');
+  m.hp -= dmg;
+  setBars();
+  const e = eff(mv.type, m.types);
+  bmsg(`${foe.name} תקף עם ${mv.name} וגרם ${dmg} נזק!` + (e > 1 ? ' (יעילות גבוהה!)' : ''));
+  await wait(950);
+  if (m.hp <= 0) {
+    bmsg(`${m.name} התעלף! 💫`);
+    await wait(900);
+    const next = team.filter(x => x.hp > 0)[0];
+    if (!next) {
+      await wait(400);
+      endBattle();
+      showMsg('הפסד בקרב 💫', 'כל הפוקימונים שלך התעלפו. חזור למרכז הריפוי בעיירה!');
+      return;
+    }
+    team.splice(team.indexOf(next), 1); team.unshift(next); save();
+    $('mineImg').src = next.back || next.front;
+    $('mineName').textContent = `${next.name} | רמה ${next.lvl}`;
+    setBars(); renderActions();
+    bmsg(`${next.name}, עכשיו אתה בקרב!`);
+    await wait(900);
+  }
+}
+async function foeFainted() {
+  const m = active();
+  const gain = foe.lvl * 22;
+  m.xp += gain;
+  bmsg(`${foe.name} התעלף! ${m.name} קיבל ${gain} נקודות נסיון!`);
+  setBars();
+  await wait(1100);
+  while (m.xp >= xpNeed(m.lvl) && m.lvl < 60) {
+    m.xp -= xpNeed(m.lvl);
+    m.lvl++;
+    const data = await poke(m.id);
+    if (data) {
+      const s = statCalc(data.base, m.lvl);
+      const hpUp = s.maxhp - m.maxhp;
+      Object.assign(m, s, { hp: Math.min(s.maxhp, m.hp + Math.max(0, hpUp)) });
+    }
+    fx('mine', '#ffd34d');
+    setBars();
+    $('mineName').textContent = `${m.name} | רמה ${m.lvl}`;
+    bmsg(`שדרוג! ${m.name} עלה לרמה ${m.lvl}! 🎉`);
+    await wait(1000);
+  }
+  if (isBoss) {
+    bossBeaten = true; save();
+    bmsg('ניצחת את מנהיג המכון! 🏆');
+    await wait(1200);
+    endBattle();
+    showMsg('ניצחון במכון! 🏆', 'הבסת את מנהיג המכון. המשך לחקור, לתפוס ולאמן!');
+    return;
+  }
+  save();
+  endBattle();
+}
+function endBattle() {
+  $('battleScr').classList.add('hidden');
+  mode = team.every(m => m.hp <= 0) ? 'starter' : 'world';
+  if (mode === 'starter') $('starterScr').classList.remove('hidden');
+}
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ───────── Main loop ─────────
+function loop(ts) {
+  if (!lastTime) lastTime = ts;
+  const dt = Math.min(50, ts - lastTime);
+  lastTime = ts;
+  update(dt);
+  draw(ts);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ───────── Boot: restore save or starter screen ─────────
+(async () => {
+  try {
+    const raw = localStorage.getItem('pkmTeam');
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (s.team && s.team.length) {
+        team = s.team;
+        player.x = s.x; player.y = s.y;
+        bossBeaten = !!s.bossBeaten;
+        $('starterScr').classList.add('hidden');
+        mode = 'world';
+        $('zoneTag').textContent = ZONE_HEB[zoneAt(Math.floor((player.x + 16) / TILE), Math.floor((player.y + 16) / TILE))] || '';
+        return;
+      }
+    }
+  } catch (e) {}
+  initStarters();
+})();
+})();
+</script>
+</body>
+</html>
