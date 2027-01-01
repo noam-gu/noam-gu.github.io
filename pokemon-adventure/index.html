@@ -108,15 +108,63 @@ const W = cv.width, H = cv.height;
 const TILE = 32, MAP = 60;
 const $ = id => document.getElementById(id);
 
-// ───────── PokéAPI helpers (cached) ─────────
-const API = 'https://pokeapi.co/api/v2/pokemon/';
+// ───────── PokéAPI helpers (cached + offline fallbacks) ─────────
+const API = 'https://pokeapi.co/api/v2/pokemon/';                    // https://pokeapi.co{id}
+const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'; // GitHub raw sprite CDN
+const SPRITE = id => SPR + id + '.png';                              // front sprite
+const SPRITE_BACK = id => SPR + 'back/' + id + '.png';               // back sprite (player side)
+const ART = id => SPR + 'other/official-artwork/' + id + '.png';     // official artwork
 const cache = {};
+const FALLBACK_NAMES = { 1: 'בולבזאור', 4: 'צ׳רמנדר', 25: 'פיקאצ׳ו', 149: 'דרגונייט' };
+const FB_STATS = id => ({ hp: 45 + (id * 7) % 40, atk: 45 + (id * 11) % 40, def: 45 + (id * 13) % 40, spd: 45 + (id * 17) % 40 });
+
+// Instant local fallback sprite generator: colored elemental circle + name + id
+const fbCache = {};
+function fbImg(id, name, types) {
+  const key = id + '|' + (name || '');
+  if (fbCache[key]) return fbCache[key];
+  const c = document.createElement('canvas'); c.width = c.height = 96;
+  const g = c.getContext('2d');
+  const col = (types && types[0] && TYPE_COL[types[0]]) || '#7fa87f';
+  g.fillStyle = '#0c1a12'; g.fillRect(0, 0, 96, 96);
+  const grad = g.createRadialGradient(48, 40, 6, 48, 48, 52);
+  grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.35, col); grad.addColorStop(1, '#12281c');
+  g.fillStyle = grad; g.beginPath(); g.arc(48, 44, 36, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 14px Arial';
+  g.fillText((name || FALLBACK_NAMES[id] || ('#' + id)).slice(0, 10), 48, 44);
+  g.font = '11px Arial';
+  g.fillText('#' + id, 48, 72);
+  const url = c.toDataURL();
+  fbCache[key] = url;
+  return url;
+}
+function fallbackData(id) {
+  const name = FALLBACK_NAMES[id] || ('פוקימון ' + id);
+  const types = ['normal'];
+  return {
+    id, name, types, base: FB_STATS(id),
+    front: fbImg(id, name, types),
+    back: fbImg(id, name, types),
+    art: fbImg(id, name, types),
+    fallback: true
+  };
+}
 async function poke(id) {
   if (cache[id]) return cache[id];
-  const raw = localStorage.getItem('pkm_' + id);
-  if (raw) { cache[id] = JSON.parse(raw); return cache[id]; }
+  try {
+    const raw = localStorage.getItem('pkm_' + id);
+    if (raw) {
+      const d = JSON.parse(raw);
+      d.front = SPRITE(id); d.back = SPRITE_BACK(id); d.art = ART(id);
+      cache[id] = d;
+      return d;
+    }
+  } catch (e) { /* corrupted cache — ignore */ }
   try {
     const r = await fetch(API + id);
+    if (!r.ok) throw new Error('http ' + r.status);
     const j = await r.json();
     const d = {
       id: j.id, name: j.name,
@@ -124,14 +172,28 @@ async function poke(id) {
       base: {
         hp: j.stats[0].base_stat, atk: j.stats[1].base_stat, def: j.stats[2].base_stat, spd: j.stats[5].base_stat
       },
-      front: j.sprites.front_default,
-      back: j.sprites.back_default,
-      art: (j.sprites.other && j.sprites.other['official-artwork'] || {}).front_default
+      front: SPRITE(id),
+      back: SPRITE_BACK(id),
+      art: ART(id)
     };
     cache[id] = d;
-    try { localStorage.setItem('pkm_' + id, JSON.stringify(d)); } catch (e) {}
+    try { localStorage.setItem('pkm_' + id, JSON.stringify({ id: d.id, name: d.name, types: d.types, base: d.base })); } catch (e) {}
     return d;
-  } catch (e) { return null; }
+  } catch (e) {
+    const d = fallbackData(id); // never fail or hang
+    cache[id] = d;
+    return d;
+  }
+}
+// Safe image setter: any load error instantly swaps in the locally drawn fallback sprite
+function setImg(el, url, mon) {
+  el.onerror = () => { el.onerror = null; el.src = fbImg(mon.id, mon.name, mon.types); };
+  el.src = url;
+}
+// Never let a slow/blocked request delay gameplay: fallback after 2.5s
+async function getPokeFast(id) {
+  const data = await Promise.race([poke(id), wait(2500).then(() => null)]);
+  return data || fallbackData(id);
 }
 
 // ───────── Map zones ─────────
@@ -240,26 +302,35 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-// ───────── Starter screen ─────────
+// ───────── Starter screen (cards render instantly; stats load in background) ─────────
 const STARTERS = [25, 1, 4];
-async function initStarters() {
+function initStarters() {
   const wrap = $('starters');
-  for (const id of STARTERS) {
-    const data = await poke(id);
-    if (!data) continue;
+  STARTERS.forEach(id => {
     const card = document.createElement('div');
     card.className = 'card';
-    card.innerHTML = `<img src="${data.art || data.front}" alt=""><div>#${data.id} ${data.name}</div>`;
-    card.addEventListener('click', async () => {
-      const mon = makeMon(data, 5);
-      team = [mon];
-      save();
-      $('starterScr').classList.add('hidden');
-      mode = 'world';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.onerror = () => { img.onerror = null; img.src = fbImg(id, FALLBACK_NAMES[id], ['normal']); };
+    img.src = ART(id); // GitHub raw CDN artwork, with local fallback on error
+    card.appendChild(img);
+    const label = document.createElement('div');
+    label.textContent = `#${id} ${FALLBACK_NAMES[id] || ''}`;
+    card.appendChild(label);
+    poke(id).then(data => { // refresh label when real data arrives
+      if (data && !data.fallback) label.textContent = `#${data.id} ${data.name}`;
     });
+    card.addEventListener('click', () => beginWith(id)); // launches instantly, no await
     wrap.appendChild(card);
-  }
+  });
   $('starterHint').textContent = 'לחץ על קלף כדי להתחיל את ההרפתקה!';
+}
+function beginWith(id) {
+  const data = cache[id] || fallbackData(id); // stats may be fallback — game still runs
+  team = [makeMon(data, 5)];
+  save();
+  $('starterScr').classList.add('hidden');
+  mode = 'world';
 }
 
 // ───────── World update/draw ─────────
@@ -415,7 +486,14 @@ function renderTeam() {
     const slot = document.createElement('div');
     slot.className = 'slot' + (m.hp > 0 && i === activeIdx() ? ' active' : '');
     slot.title = `${m.name} רמה ${m.lvl}`;
-    slot.innerHTML = `<img src="${m.front}" alt=""><small>${m.lvl} | ${m.hp}/${m.maxhp}</small>`;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.onerror = () => { img.onerror = null; img.src = fbImg(m.id, m.name, m.types); };
+    img.src = m.front;
+    slot.appendChild(img);
+    const small = document.createElement('small');
+    small.textContent = `${m.lvl} | ${m.hp}/${m.maxhp}`;
+    slot.appendChild(small);
     slot.addEventListener('click', () => {
       if (m.hp <= 0) return;
       const idx = team.indexOf(m);
@@ -435,16 +513,14 @@ function active() {
 // ───────── Battle ─────────
 let foe = null, busy = false, isBoss = false;
 async function startEncounter(id) {
-  const data = await poke(id);
-  if (!data) return;
+  const data = await getPokeFast(id);
   const lvl = 3 + Math.floor(Math.random() * 5) + Math.floor(team[0].lvl / 3);
   foe = makeMon(data, lvl);
   isBoss = false;
   beginBattle(`פוקימון פראי ${foe.name} (רמה ${foe.lvl}) הופיע!`);
 }
 async function startBoss() {
-  const data = await poke(149); // Dragonite gym leader
-  if (!data) return;
+  const data = await getPokeFast(149); // Dragonite gym leader
   foe = makeMon(data, 18);
   foe.maxhp += 60; foe.hp = foe.maxhp; foe.atk += 12;
   isBoss = true;
@@ -453,8 +529,8 @@ async function startBoss() {
 function beginBattle(msg) {
   mode = 'battle';
   $('battleScr').classList.remove('hidden');
-  $('foeImg').src = foe.front;
-  $('mineImg').src = active().back || active().front;
+  setImg($('foeImg'), foe.front, foe);
+  setImg($('mineImg'), active().back || active().front, active());
   $('foeName').textContent = `${foe.name} | רמה ${foe.lvl}`;
   $('mineName').textContent = `${active().name} | רמה ${active().lvl}`;
   setBars();
@@ -535,7 +611,7 @@ function renderSwitchOptions() {
       busy = true;
       try {
         team.splice(team.indexOf(mon), 1); team.unshift(mon); save();
-        $('mineImg').src = mon.back || mon.front;
+        setImg($('mineImg'), mon.back || mon.front, mon);
         $('mineName').textContent = `${mon.name} | רמה ${mon.lvl}`;
         setBars(); renderActions();
         bmsg(`${mon.name}, עכשיו אתה בקרב!`);
@@ -630,7 +706,7 @@ async function foeTurn() {
       return;
     }
     team.splice(team.indexOf(next), 1); team.unshift(next); save();
-    $('mineImg').src = next.back || next.front;
+    setImg($('mineImg'), next.back || next.front, next);
     $('mineName').textContent = `${next.name} | רמה ${next.lvl}`;
     setBars(); renderActions();
     bmsg(`${next.name}, עכשיו אתה בקרב!`);
@@ -647,7 +723,7 @@ async function foeFainted() {
   while (m.xp >= xpNeed(m.lvl) && m.lvl < 60) {
     m.xp -= xpNeed(m.lvl);
     m.lvl++;
-    const data = await poke(m.id);
+    const data = await getPokeFast(m.id);
     if (data) {
       const s = statCalc(data.base, m.lvl);
       const hpUp = s.maxhp - m.maxhp;
