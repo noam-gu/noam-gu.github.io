@@ -49,6 +49,19 @@
     box-shadow:0 8px 30px rgba(0,0,0,.45), 0 0 18px rgba(87,227,137,.6);
     opacity:0; pointer-events:none; transition:opacity .3s, transform .3s; }
   #healToast.show { opacity:1; transform:translate(-50%,0); }
+  .evoBtn { margin-top:6px; width:100%; padding:6px 4px; font-size:13px; border:none; border-radius:8px; cursor:pointer;
+    color:#3a2a00; font-weight:bold; font-family:inherit;
+    background:linear-gradient(180deg,#ffe9a8,#ffc94d); box-shadow:0 0 10px rgba(255,211,77,.8);
+    animation:evoPulse 1.1s ease-in-out infinite alternate; }
+  @keyframes evoPulse { from { box-shadow:0 0 6px rgba(255,211,77,.5); } to { box-shadow:0 0 16px rgba(255,211,77,1); } }
+  .tslot.evolving { animation:evoFlash .95s ease-out; }
+  @keyframes evoFlash {
+    0% { box-shadow:0 0 0 rgba(255,255,255,0); filter:brightness(1); }
+    45% { box-shadow:0 0 34px #fff; filter:brightness(2.4); }
+    100% { box-shadow:0 0 0 rgba(255,255,255,0); filter:brightness(1); } }
+  #moveMenu { display:none; justify-content:center; flex-wrap:wrap; }
+  #bActs.moves #moveMenu { display:flex; }
+  #bActs.moves > button { display:none; }
   #teamGrid { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:640px; }
   .tslot { width:150px; background:#122418; border:2px solid #2c5a3a; border-radius:12px; padding:8px; cursor:pointer;
     text-align:center; transition:transform .12s, border-color .12s; }
@@ -97,6 +110,7 @@
   <button class="btn gray" id="aHeal">ריפוי 🧪</button>
   <button class="btn red" id="aRun">בריחה 🏃</button>
   <button class="btn gray" id="aSwap">החלף פוקימון 🔄</button>
+  <div id="moveMenu"></div>
 </div>
 <p class="hint">חצים/WASD — תנועה | דשא גבוה = מפגשים פראיים | הכרית הזוהרת היא מרכז ריפוי | שפת האגם = פוקימוני מים | E/כפתור פוקימון — הקבוצה שלי | 🪙 ניצחון = +15, ריפוי = 10</p>
 <div id="dpad">
@@ -212,13 +226,27 @@ const SPECIES = [
   sp(131, "לאפרס",       'מים',   130, 85, 80),
   sp(133, "איאווי",     'רגיל',  55, 55, 50),
   sp(143, "סנורלאקס",   'רגיל', 160, 110, 65),
-  sp(149, "דרגונייט",   'מעוף',  91, 134, 95)
+  sp(149, "דרגונייט",   'מעוף',  91, 134, 95),
+  sp(2,   "יביזאור",     'דשא',   60, 62, 63),
+  sp(3,   "ונוזאור",     'דשא',   80, 82, 83),
+  sp(5,   "צ'רמיליון",   'אש',    58, 64, 58),
+  sp(6,   "צ'ריזארד",    'אש',    78, 84, 78),
+  sp(8,   "וורטורטל",    'מים',   59, 63, 80),
+  sp(9,   "בלסטויז",     'מים',   79, 83, 100),
+  sp(26,  "ראיצ'ו",      'חשמל',  60, 90, 55),
+  sp(64,  "קדברה",       'רוח',   40, 35, 30),
+  sp(65,  "אלקזם",       'רוח',   55, 50, 45),
+  sp(93,  "האונטר",      'רוח',   45, 40, 35),
+  sp(94,  "גנגר",        'רוח',   60, 65, 60)
 ];
 const BY_ID = {};
 SPECIES.forEach(s => { BY_ID[s.id] = s; });
 const STARTER_IDS = [25, 1, 4];
 const GRASS_IDS = [10, 15, 19, 25, 37, 39, 43, 52, 58, 133, 143]; // דשא/חרק/רגיל/אש/חשמל בלבד
 const WATER_IDS = [7, 54, 60, 120, 129, 130, 131]; // סוגי מים — אגם בלבד
+const EVOLVE = { 1:{to:2,lvl:5}, 2:{to:3,lvl:10}, 4:{to:5,lvl:5}, 5:{to:6,lvl:10}, 7:{to:8,lvl:5}, 8:{to:9,lvl:10},
+  25:{to:26,lvl:6}, 63:{to:64,lvl:5}, 64:{to:65,lvl:10}, 92:{to:93,lvl:5}, 93:{to:94,lvl:10} };
+const STAGE = { 1:1, 2:2, 3:3, 4:1, 5:2, 6:3, 7:1, 8:2, 9:3, 25:1, 26:2, 63:1, 64:2, 65:3, 92:1, 93:2, 94:3 };
 
 // ── Overworld layout (single-screen map) ──
 const PATH_ROW = 7, PATH_COL = 5, PATH_COL2 = 2;
@@ -259,6 +287,16 @@ function makeMon(id, lvl) {
   return { id, lvl, xp: 0, hp: s.maxhp, maxhp: s.maxhp, atk: s.atk, def: s.def, dispHp: s.maxhp };
 }
 function xpNeed(lvl) { return lvl * 35; }
+function canEvolve(m) { return !!(EVOLVE[m.id] && m.lvl >= EVOLVE[m.id].lvl); }
+function evolveMon(m) { // next stage: new id/name/sprite + boosted stats
+  const from = BY_ID[m.id];
+  m.id = EVOLVE[m.id].to;
+  const s = statsFor(m.id, m.lvl);
+  m.maxhp = Math.round(s.maxhp * 1.4); m.atk = Math.round(s.atk * 1.4); m.def = Math.round(s.def * 1.2);
+  m.hp = Math.min(m.maxhp, m.hp + Math.round(s.maxhp * .4)); m.dispHp = m.hp;
+  save();
+  return from;
+}
 function active() { return team.find(m => m.hp > 0) || team[0]; }
 function save() { try { localStorage.setItem('pkxAdv2', JSON.stringify({ team, coins, x: player.x, y: player.y })); } catch (e) {} }
 function updateCoins() { $('coinHud').textContent = '🪙 מטבעות: ' + coins; }
@@ -512,6 +550,7 @@ function startBattle(pool, fromWater) {
   particles = []; ballAnim = null; hitFlash = { side: '', t0: 0 };
   mode = 'battle';
   $('bActs').classList.add('on');
+  closeMoveMenu();
   setBtns(true);
   renderBattle((fromWater ? 'פוקימון מים קפץ מהאגם — ' : 'פוקימון פראי ') + BY_ID[foe.id].name + ' (רמה ' + foe.lvl + ') הופיע!');
 }
@@ -535,6 +574,7 @@ function drawSplash(t) { // fullscreen blue splash overlay fading into the battl
 function setBtns(on) { ['aAtk', 'aBall', 'aHeal', 'aRun', 'aSwap'].forEach(id => { $(id).disabled = !on; }); }
 function endBattle() {
   $('bActs').classList.remove('on');
+  closeMoveMenu();
   if (team.every(m => m.hp <= 0)) {
     team.forEach(m => { m.hp = m.maxhp; m.dispHp = m.maxhp; });
     player = { x: PATH_COL2 * TILE + 3, y: (PAD.y + PAD.h + 0.4) * TILE, face: 1, walk: 0, moving: false };
@@ -655,9 +695,18 @@ function renderBattle(msg) {
   ctx.fillStyle = '#eef8ee'; ctx.textAlign = 'center'; ctx.font = 'bold 15px Arial';
   ctx.fillText(msg.length > 52 ? msg.slice(0, 52) + '…' : msg, 485, 65);
 }
-function dmgFrom(a, d) {
-  const mult = eff(BY_ID[a.id].type, BY_ID[d.id].type);
-  const raw = (a.atk * .6 + a.lvl * 1.4) * mult * rnd(.85, 1.15) - d.def * .18;
+function movesFor(mon) { // progressive moveset: stage 1 -> 1 attack, stage 2 -> 2, stage 3 -> 3
+  const s = BY_ID[mon.id];
+  const stage = STAGE[mon.id] || 1;
+  const list = [{ name: 'התקפה בסיסית', type: 'רגיל', power: 15 }];
+  if (stage >= 2) list.push({ name: 'מהלומת ' + s.type, type: s.type, power: 28 });
+  if (stage >= 3) list.push({ name: 'התקפת על ' + s.type, type: s.type, power: 45 });
+  return list;
+}
+function dmgFrom(a, d, mv) {
+  const move = mv || movesFor(a)[0];
+  const mult = eff(move.type, BY_ID[d.id].type);
+  const raw = (a.atk * .6 + a.lvl * 1.4) * (move.power / 25) * mult * rnd(.85, 1.15) - d.def * .18;
   return { dmg: Math.max(1, Math.round(raw)), mult };
 }
 async function foeCounter(delayMsg) {
@@ -665,10 +714,12 @@ async function foeCounter(delayMsg) {
   await wait(600); // counter-attack lands 600ms after the player's action
   if (mode !== 'battle') return;
   const me = active();
-  const r = dmgFrom(foe, me);
+  const foeMoves = movesFor(foe);
+  const fmv = foeMoves[Math.floor(Math.random() * foeMoves.length)];
+  const r = dmgFrom(foe, me, fmv);
   me.hp = Math.max(0, me.hp - r.dmg);
   hitFlash = { side: 'mine', t0: performance.now() };
-  renderBattle(BY_ID[foe.id].name + ' התקיף בחזרה! נגרם לך ' + r.dmg + ' נזק.');
+  renderBattle(BY_ID[foe.id].name + ' התקיף עם ' + fmv.name + '! נגרם לך ' + r.dmg + ' נזק.');
   await wait(650);
   if (me.hp <= 0) {
     const next = team.find(m => m.hp > 0);
@@ -678,14 +729,40 @@ async function foeCounter(delayMsg) {
   }
   setBtns(true);
 }
-$('aAtk').addEventListener('click', async () => {
+$('aAtk').addEventListener('click', () => {
   if (busy || mode !== 'battle') return;
-  busy = true; setBtns(false);
+  openMoveMenu(); // pick one of the attacks unlocked by the active Pokemon
+});
+let moveMenuOpen = false;
+function openMoveMenu() {
+  const menu = $('moveMenu');
+  menu.innerHTML = '';
+  const back = document.createElement('button');
+  back.className = 'btn gray'; back.textContent = '⬅ חזור';
+  back.addEventListener('click', closeMoveMenu);
+  menu.appendChild(back);
+  movesFor(active()).forEach(mv => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = mv.name + ' | עוצמה ' + mv.power;
+    b.addEventListener('click', () => doMove(mv));
+    menu.appendChild(b);
+  });
+  moveMenuOpen = true;
+  $('bActs').classList.add('moves');
+}
+function closeMoveMenu() {
+  moveMenuOpen = false;
+  $('bActs').classList.remove('moves');
+}
+async function doMove(mv) {
+  if (busy || mode !== 'battle') return;
+  busy = true; setBtns(false); closeMoveMenu();
   const me = active();
-  spawnBeam(TYPE_COL[BY_ID[me.id].type] || '#fff');
-  renderBattle(BY_ID[me.id].name + ' משגר מתקפת ' + BY_ID[me.id].type + '!');
+  spawnBeam(TYPE_COL[mv.type] || '#fff');
+  renderBattle(BY_ID[me.id].name + ' משגר ' + mv.name + ' (עוצמה ' + mv.power + ')!');
   await wait(420);
-  const r = dmgFrom(me, foe);
+  const r = dmgFrom(me, foe, mv);
   foe.hp = Math.max(0, foe.hp - r.dmg);
   hitFlash = { side: 'foe', t0: performance.now() };
   renderBattle(BY_ID[me.id].name + ' תקף! נגרם ' + r.dmg + ' נזק' +
@@ -704,6 +781,10 @@ $('aAtk').addEventListener('click', async () => {
       renderBattle('שדרוג! ' + BY_ID[me.id].name + ' עלה לרמה ' + me.lvl + '! 🎉');
       await wait(950);
     }
+    if (canEvolve(me)) {
+      renderBattle(BY_ID[me.id].name + ' מוכן להתפתח! פתח ב"הפוקימונים שלי" ✨');
+      await wait(950);
+    }
     coins += 15; updateCoins();
     renderBattle('ניצחון! קיבלת 15 מטבעות 🪙');
     await wait(700);
@@ -714,7 +795,7 @@ $('aAtk').addEventListener('click', async () => {
   }
   await foeCounter('היריב מתכונן להתקפה…');
   busy = false;
-});
+}
 $('aBall').addEventListener('click', async () => {
   if (busy || mode !== 'battle') return;
   busy = true; setBtns(false);
@@ -801,6 +882,21 @@ function renderTeam(isBattle) {
     fill.style.width = Math.round(100 * Math.max(0, m.hp / m.maxhp)) + '%';
     if (m.hp / m.maxhp < .3) fill.style.background = '#e05050';
     bar.appendChild(fill); slot.appendChild(bar);
+    if (canEvolve(m)) {
+      const eb = document.createElement('button');
+      eb.className = 'evoBtn'; eb.type = 'button';
+      eb.textContent = 'פתח פוקימון! ✨';
+      eb.addEventListener('click', e => {
+        e.stopPropagation();
+        slot.classList.add('evolving'); // glowing evolution flash on the card
+        setTimeout(() => {
+          const from = evolveMon(m);
+          closeTeam();
+          showMsg('פתח פוקימון! ✨', from.name + ' התפתח ל' + BY_ID[m.id].name + '!');
+        }, 950);
+      });
+      slot.appendChild(eb);
+    }
     slot.addEventListener('click', () => {
       if (teamOpen && m.hp <= 0) return;
       const idx = team.indexOf(m);
