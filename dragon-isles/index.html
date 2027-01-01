@@ -21,6 +21,7 @@
   .row button:disabled { opacity: .5; cursor: default; }
   #reward { display: none; } #reward button { width: 100%; margin: 5px 0; }
   #box.won #menu, #box.auto #menu { display: none; } #box.won #reward { display: block; }
+  @media (hover: none) and (pointer: coarse) { #keyBox { display: none; } }
   #touch button.off { opacity: .35; }
   #go { padding: 12px 36px; border: 0; border-radius: 12px; background: #0a7d5a; color: #fff; font: bold 20px sans-serif; cursor: pointer; }
   #touch { display: none; position: fixed; bottom: 16px; left: 12px; right: 12px; z-index: 2; direction: ltr; justify-content: space-between; pointer-events: none; }
@@ -43,7 +44,8 @@
     <div class="row" id="isles"></div>
     <b>התיק שלי: עם מה יוצאים?</b>
     <div class="row" id="gear"></div>
-    <p>חיצים לתנועה, רווח לקפיצה, X לירייה. בטלפון ובטאבלט: הכפתורים שעל המסך</p>
+    <div id="keyBox"><b>מקשים במחשב (לוחצים כדי לשנות)</b><div class="row" id="keyRow"></div></div>
+    <p id="help"></p>
     <button id="go">יוצאים לדרך</button>
   </div>
   <div id="reward" class="row"><button id="take">🐉 לקחת אותו לשלב הבא</button> <button id="keep">🎒 לשמור לשלבים אחרים</button></div>
@@ -461,7 +463,29 @@ function afterWin(take) {
   if (next) start(); // האי הבא נפתח אוטומטית
   else menu(take ? 'הדרקון איתך! 🐉' : 'הדרקון נשמר בתיק 🎒', 'סיימת את כל האיים שיש בינתיים! אפשר לשחק בהם שוב עם הדרקונים.');
 }
+/* ---- הגדרת מקשים: נשמרת בדפדפן ---- */
+const KEY_DEFAULTS = { jump: 'Space', fire: 'Alt' }, FIXED = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }, EXTRA = { ArrowUp: 'jump', KeyW: 'jump', KeyX: 'fire' };
+const norm = code => code.startsWith('Alt') ? 'Alt' : code; // שני מקשי ה-Alt נחשבים לאותו מקש
+let binds = { ...KEY_DEFAULTS }, waiting = null, keyNote = '';
+try { const k = JSON.parse(localStorage.getItem('dragonIslesKeys') || '{}'); for (const a in binds) if (typeof k[a] === 'string') binds[a] = k[a]; } catch (e) { /* ברירת מחדל */ }
+const keyName = c => ({ Space: 'רווח', Enter: 'Enter', ArrowUp: 'חץ למעלה', ArrowDown: 'חץ למטה', ShiftLeft: 'Shift שמאלי', ShiftRight: 'Shift ימני', ControlLeft: 'Ctrl שמאלי', ControlRight: 'Ctrl ימני' })[c] || c.replace(/^(Key|Digit)/, '');
+const actionOf = code => { const c = norm(code); return FIXED[c] || (c === binds.jump ? 'jump' : c === binds.fire ? 'fire' : EXTRA[c]); };
+function setKeys(next) { binds = next; try { localStorage.setItem('dragonIslesKeys', JSON.stringify(binds)); } catch (e) { /* התעלם */ } }
+function drawKeys() {
+  const make = (text, on, click) => { const b = document.createElement('button'); b.textContent = text; b.className = on ? 'on' : ''; b.onclick = () => { click(); b.blur(); drawKeys(); }; return b; };
+  const label = (a, name) => make(waiting === a ? 'לוחצים על מקש...' : `${name}: ${keyName(binds[a])}`, waiting === a, () => { waiting = waiting === a ? null : a; keyNote = ''; });
+  $('keyRow').replaceChildren(label('jump', '⬆ קפיצה'), label('fire', '✨ ירייה'), make('↺ ברירת מחדל', false, () => { waiting = null; keyNote = 'המקשים חזרו לברירת המחדל.'; setKeys({ ...KEY_DEFAULTS }); }));
+  $('help').textContent = keyNote || 'חיצים לתנועה. בטלפון ובטאבלט: הכפתורים שעל המסך';
+}
+function captureKey(e) {
+  e.preventDefault(); const c = norm(e.code), a = waiting, other = a === 'jump' ? 'fire' : 'jump';
+  if (c === 'Escape') { waiting = null; keyNote = ''; }
+  else if (!c || FIXED[c] || /^(Tab|Meta|F\d|ContextMenu)/.test(c)) keyNote = 'אי אפשר להשתמש במקש הזה. בוחרים מקש אחר, או Esc לביטול.';
+  else { const next = { ...binds, [a]: c }; if (binds[other] === c) next[other] = binds[a]; waiting = null; keyNote = 'נשמר!'; setKeys(next); } // מקש תפוס? מחליפים ביניהם
+  drawKeys();
+}
 function menu(title, msg) {
+  waiting = null; keyNote = ''; drawKeys();
   $('title').textContent = title; $('msg').textContent = msg; $('box').className = '';
   const fill = (id, list) => $(id).replaceChildren(...list.map(([html, on, off, click]) => {
     const b = document.createElement('button'); b.innerHTML = html; b.className = on ? 'on' : ''; b.disabled = off;
@@ -567,10 +591,12 @@ function frame(now) {
 }
 
 /* ---- קלט ---- */
-const MAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyX: 'fire' };
 function press(k, on) { if (k === 'jump' && on && !keys.jump) jump(); keys[k] = on; }
-addEventListener('keydown', e => { const k = MAP[e.code]; if (k && playing) { e.preventDefault(); press(k, true); } });
-addEventListener('keyup', e => { const k = MAP[e.code]; if (k) press(k, false); });
+addEventListener('keydown', e => {
+  if (waiting && !playing) return captureKey(e);
+  const k = actionOf(e.code); if (k && playing) { e.preventDefault(); press(k, true); }
+});
+addEventListener('keyup', e => { const k = actionOf(e.code); if (k) { if (playing || norm(e.code) === 'Alt') e.preventDefault(); press(k, false); } });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.querySelectorAll('#touch button').forEach(b => {
   b.onpointerdown = e => { e.preventDefault(); press(b.dataset.k, true); };
